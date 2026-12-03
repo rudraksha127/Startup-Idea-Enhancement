@@ -3,7 +3,13 @@ import { LeadsController } from "./leads.controller.js";
 import { validateBody } from "../../common/validate.middleware.js";
 import { asyncHandler } from "../../common/async-handler.js";
 import { requireAuth } from "../../middleware/auth.js";
-import { createLeadSchema, updateLeadStatusSchema } from "../../validators/lead.validator.js";
+import {
+  addNoteSchema,
+  convertLeadSchema,
+  createLeadSchema,
+  importLeadsSchema,
+  updateLeadSchema,
+} from "../../validators/lead.validator.js";
 
 export const leadsRouter = Router();
 
@@ -11,8 +17,13 @@ leadsRouter.use(requireAuth);
 
 leadsRouter.get("/", asyncHandler(LeadsController.getLeads));
 leadsRouter.post("/", validateBody(createLeadSchema), asyncHandler(LeadsController.createLead));
+// Static paths before /:leadId.
+leadsRouter.get("/export", asyncHandler(LeadsController.exportCsv));
+leadsRouter.post("/import", validateBody(importLeadsSchema), asyncHandler(LeadsController.importCsv));
 leadsRouter.get("/:leadId", asyncHandler(LeadsController.getLeadById));
-leadsRouter.patch("/:leadId", validateBody(updateLeadStatusSchema), asyncHandler(LeadsController.updateLeadStatus));
+leadsRouter.patch("/:leadId", validateBody(updateLeadSchema), asyncHandler(LeadsController.updateLead));
+leadsRouter.delete("/:leadId", asyncHandler(LeadsController.deleteLead));
+leadsRouter.get("/:leadId/notes", asyncHandler(LeadsController.getNotes));
+leadsRouter.post("/:leadId/notes", validateBody(addNoteSchema), asyncHandler(LeadsController.addNote));
 leadsRouter.post("/:leadId/audit", asyncHandler(LeadsController.runLeadAudit));
-leadsRouter.post("/:leadId/convert", asyncHandler(LeadsController.convertLeadToClient));
-
+leadsRouter.post("/:leadId/convert", validateBody(convertLeadSchema), asyncHandler(LeadsController.convertLeadToClient));

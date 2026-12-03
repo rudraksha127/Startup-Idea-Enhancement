@@ -14,7 +14,7 @@ const MIGRATIONS_DIR = path.resolve(__dirname, "../../supabase/migrations");
 const TABLES = [
   "organizations", "users", "leads", "lead_audits", "lead_notes", "campaigns", "outreach_messages",
   "replies", "meetings", "proposals", "clients", "projects", "tasks", "invoices", "templates",
-  "agent_configs", "agent_executions", "audit_logs", "processed_webhook_events",
+  "agent_configs", "agent_executions", "audit_logs", "processed_webhook_events", "lead_stage_events",
 ];
 
 let db: PGlite;
@@ -91,10 +91,37 @@ describe("platform schema migration", () => {
                     values ('n2', 'lead_a1', 'org_a', 'me', 'same tenant')`);
   });
 
-  it("rejects lead statuses outside the typed set", async () => {
+  it("rejects lead stages outside the pipeline", async () => {
+    await expect(db.query(`update leads set stage = 'Contacted' where lead_id = 'lead_a1'`)).rejects.toThrow(
+      /check constraint/
+    );
+    await db.query(`update leads set stage = 'Interested' where lead_id = 'lead_a1'`);
+  });
+
+  it("enforces one lead per domain, phone and email inside an org, but not across orgs", async () => {
+    await db.query(`update leads set domain = 'acme.in', phone_normalized = '+919876543210', email = 'A@acme.in'
+                    where lead_id = 'lead_a1'`);
     await expect(
-      db.query(`update leads set qualification_status = 'Interested' where lead_id = 'lead_a1'`)
-    ).rejects.toThrow(/check constraint/);
+      db.query(`insert into leads (lead_id, organization_id, business_name, source, domain)
+                values ('dup_d', 'org_a', 'x', 't', 'acme.in')`)
+    ).rejects.toThrow(/unique/);
+    await expect(
+      db.query(`insert into leads (lead_id, organization_id, business_name, source, phone_normalized)
+                values ('dup_p', 'org_a', 'x', 't', '+919876543210')`)
+    ).rejects.toThrow(/unique/);
+    await expect(
+      db.query(`insert into leads (lead_id, organization_id, business_name, source, email)
+                values ('dup_e', 'org_a', 'x', 't', 'a@ACME.in')`)
+    ).rejects.toThrow(/unique/);
+    await db.query(`insert into leads (lead_id, organization_id, business_name, source, domain)
+                    values ('other_org_d', 'org_b', 'x', 't', 'acme.in')`);
+  });
+
+  it("keeps stage events append-only for the service role", async () => {
+    const { rows } = await db.query<{ ok: boolean }>(
+      `select has_table_privilege('service_role', 'public.lead_stage_events', 'UPDATE') as ok`
+    );
+    expect(rows[0].ok).toBe(false);
   });
 
   it("never lets credits go negative", async () => {

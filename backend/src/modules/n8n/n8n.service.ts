@@ -1,5 +1,7 @@
 import { LeadsRepository } from "../../repositories/leads.repository.js";
-import { LeadRecord } from "../../infrastructure/persistence/records.js";
+import { LeadsService, type LeadDto } from "../leads/leads.service.js";
+import { HttpError } from "../../common/http-error.js";
+import type { LeadRecord } from "../../infrastructure/persistence/records.js";
 import { signTimestamped } from "../../common/webhook-signature.js";
 
 export interface N8nAuditPayload {
@@ -147,7 +149,7 @@ export class N8nService {
     let ingestedCount = 0;
     let invalidCount = 0;
     let duplicateCount = 0;
-    const ingestedLeads: LeadRecord[] = [];
+    const ingestedLeads: LeadDto[] = [];
 
     for (const raw of prospects) {
       const item = (raw && typeof raw === "object" ? raw : {}) as N8nProspectItem;
@@ -165,18 +167,29 @@ export class N8nService {
 
       const city = text(item.city) || text(item.location);
       const rating = typeof item.rating === "number" && item.rating >= 0 && item.rating <= 5 ? item.rating : undefined;
-      const newLead = await LeadsRepository.create({
-        leadId: `lead_n8n_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
-        organizationId: orgId,
-        businessName: bName,
-        category: text(item.category) || "",
-        city,
-        phone: text(item.phone),
-        website: text(item.website),
-        rating,
-        qualificationStatus: "New",
-        source: text(item.source) || "n8n",
-      });
+      // Same deterministic dedupe as a manual create (place id, domain, phone, email).
+      let newLead: LeadDto;
+      try {
+        newLead = await LeadsService.createLead(
+          {
+            businessName: bName.slice(0, 200),
+            category: text(item.category)?.slice(0, 100),
+            city: city?.slice(0, 100),
+            phone: text(item.phone)?.slice(0, 40),
+            website: text(item.website)?.slice(0, 500),
+            rating,
+            source: (text(item.source) || "n8n").slice(0, 100),
+          },
+          orgId,
+          { userId: "n8n" }
+        );
+      } catch (err) {
+        if (err instanceof HttpError && err.code === "DUPLICATE_LEAD") {
+          duplicateCount++;
+          continue;
+        }
+        throw err;
+      }
 
       ingestedLeads.push(newLead);
       ingestedCount++;

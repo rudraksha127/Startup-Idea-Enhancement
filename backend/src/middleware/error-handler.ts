@@ -32,7 +32,7 @@ export function errorHandler(
 
   // Expected client errors (HttpError 4xx) are part of normal operation, not server faults.
   if (err instanceof HttpError && err.status < 500) {
-    return res.status(err.status).json({ error: err.message, code: err.code, requestId: reqId });
+    return res.status(err.status).json({ ...err.details, error: err.message, code: err.code, requestId: reqId });
   }
 
   console.error(`[Error] [${reqId}] Unhandled server exception:`, err);

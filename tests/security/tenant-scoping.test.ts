@@ -39,7 +39,7 @@ describe("repository tenant scoping (S5)", () => {
       organizationId: ORG_A,
       businessName: "Tenant A Lead",
       category: "x",
-      qualificationStatus: "New",
+      stage: "Prospect",
       source: "test",
     });
 
@@ -56,7 +56,7 @@ describe("repository tenant scoping (S5)", () => {
       organizationId: ORG_A,
       businessName: "Stay Put",
       category: "x",
-      qualificationStatus: "New",
+      stage: "Prospect",
       source: "test",
     });
     await LeadsRepository.update(lead.leadId, ORG_A, { organizationId: ORG_B, businessName: "Renamed" } as never);

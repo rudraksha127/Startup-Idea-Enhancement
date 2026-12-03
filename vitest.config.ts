@@ -5,6 +5,10 @@ export default defineConfig({
   test: {
     environment: "jsdom",
     globals: true,
+    // Each test file boots its own in-memory PGlite and applies every migration on first use;
+    // under full parallel load that cold start alone can exceed vitest's 5 s default.
+    testTimeout: 20_000,
+    hookTimeout: 30_000,
     setupFiles: [],
     include: ["tests/**/*.test.{ts,tsx}"],
     exclude: [

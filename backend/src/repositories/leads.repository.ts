@@ -2,14 +2,25 @@ import { HttpError } from "../common/http-error.js";
 import { getDb } from "../infrastructure/persistence/sql/database.js";
 import type { SqlExecutor } from "../infrastructure/persistence/sql/executor.js";
 import { fromRow, insertSql, newId, setClause, toColumns } from "../infrastructure/persistence/sql/rows.js";
-import { LeadRecord, LeadAuditRecord, LeadNoteRecord } from "../infrastructure/persistence/records.js";
+import { LeadRecord, LeadAuditRecord, LeadNoteRecord, LeadStageEventRecord } from "../infrastructure/persistence/records.js";
+import type { Stage } from "../modules/leads/stages.js";
+
+export type DuplicateReason = "googlePlaceId" | "domain" | "phone" | "email";
+export interface DuplicateMatch {
+  lead: LeadRecord;
+  reason: DuplicateReason;
+}
 
 const LEAD_INSERTABLE = [
   "leadId", "organizationId", "businessName", "category", "address", "city", "phone", "website", "rating",
-  "reviewCount", "opportunityScore", "qualificationStatus", "source", "sourceAttribution", "googlePlaceId",
+  "reviewCount", "opportunityScore", "stage", "source", "sourceAttribution", "googlePlaceId", "contactName", "email",
+  "domain", "phoneNormalized", "lostReason",
 ] as const;
-// leadId and organizationId can never change through an update.
-const LEAD_UPDATABLE = LEAD_INSERTABLE.filter((k) => k !== "leadId" && k !== "organizationId");
+// leadId and organizationId never change; stage and convertedClientId only change through
+// changeStage / markConverted, which also write the stage-event history.
+const LEAD_UPDATABLE = LEAD_INSERTABLE.filter(
+  (k) => k !== "leadId" && k !== "organizationId" && k !== "stage"
+);
 const AUDIT_INSERTABLE = [
   "auditId", "leadId", "organizationId", "performanceScore", "seoScore", "accessibilityScore", "mobileScore",
   "detectedTech", "issuesJson",
@@ -24,15 +35,15 @@ const likeEscape = (s: string) => s.replace(/[\\%_]/g, (c) => "\\" + c);
 export class LeadsRepository {
   static async findByOrg(
     orgId: string,
-    options: { search?: string; category?: string; status?: string; limit?: number; offset?: number } = {},
+    options: { search?: string; category?: string; stage?: string; limit?: number; offset?: number } = {},
     q?: SqlExecutor
   ): Promise<{ leads: LeadRecord[]; total: number }> {
     const db = q ?? (await getDb());
     const where = ["organization_id = $1"];
     const params: unknown[] = [orgId];
-    if (options.status) {
-      params.push(options.status);
-      where.push(`qualification_status = $${params.length}`);
+    if (options.stage) {
+      params.push(options.stage);
+      where.push(`stage = $${params.length}`);
     }
     if (options.category) {
       params.push(options.category);
@@ -40,7 +51,10 @@ export class LeadsRepository {
     }
     if (options.search) {
       params.push(`%${likeEscape(options.search)}%`);
-      where.push(`(business_name ilike $${params.length} or city ilike $${params.length})`);
+      where.push(
+        `(business_name ilike $${params.length} or city ilike $${params.length} or contact_name ilike $${params.length}` +
+          ` or email ilike $${params.length} or domain ilike $${params.length})`
+      );
     }
     const whereSql = where.join(" and ");
     const limit = Math.min(Math.max(Math.floor(options.limit ?? 50), 1), 10000);
@@ -111,6 +125,105 @@ export class LeadsRepository {
     );
     if (!rows[0]) throw new HttpError(404, "Leads record not found", "NOT_FOUND");
     return mapLead(rows[0]);
+  }
+
+  /** Lead count per stage for the organization (stages with no leads are absent). */
+  static async countByStage(orgId: string, q?: SqlExecutor): Promise<Record<string, number>> {
+    const db = q ?? (await getDb());
+    const { rows } = await db.query<{ stage: string; n: number }>(
+      "select stage, count(*)::int as n from public.leads where organization_id = $1 group by stage",
+      [orgId]
+    );
+    return Object.fromEntries(rows.map((r) => [r.stage, r.n]));
+  }
+
+  /**
+   * First existing lead in the org that shares a dedupe key, checked in a fixed order of
+   * strength. Keys must already be normalised (normalize.ts). `excludeLeadId` skips the lead
+   * being edited.
+   */
+  static async findDuplicate(
+    orgId: string,
+    keys: { googlePlaceId?: string; domain?: string; phoneNormalized?: string; email?: string },
+    excludeLeadId?: string,
+    q?: SqlExecutor
+  ): Promise<DuplicateMatch | null> {
+    const db = q ?? (await getDb());
+    const checks: Array<[DuplicateReason, string, string | undefined]> = [
+      ["googlePlaceId", "google_place_id = $2", keys.googlePlaceId],
+      ["domain", "domain = $2", keys.domain],
+      ["phone", "phone_normalized = $2", keys.phoneNormalized],
+      ["email", "lower(email) = lower($2)", keys.email],
+    ];
+    for (const [reason, cond, value] of checks) {
+      if (!value) continue;
+      const { rows } = await db.query(
+        `select * from public.leads where organization_id = $1 and ${cond} and lead_id <> $3 order by created_at limit 1`,
+        [orgId, value, excludeLeadId ?? ""]
+      );
+      if (rows[0]) return { lead: mapLead(rows[0]), reason };
+    }
+    return null;
+  }
+
+  /** Locks the lead row for the rest of the transaction. Use only inside `db.tx`. */
+  static async findByIdForUpdate(leadId: string, orgId: string, q: SqlExecutor): Promise<LeadRecord | null> {
+    const { rows } = await q.query("select * from public.leads where lead_id = $1 and organization_id = $2 for update", [
+      leadId,
+      orgId,
+    ]);
+    return rows[0] ? mapLead(rows[0]) : null;
+  }
+
+  /**
+   * Compare-and-set stage change plus its history event. Returns null when the lead is no longer
+   * in `from` (someone else moved it first). Call inside a transaction.
+   */
+  static async changeStage(
+    leadId: string,
+    orgId: string,
+    change: { from: Stage; to: Stage; changedBy?: string; reason?: string; lostReason?: string | null; convertedClientId?: string },
+    q: SqlExecutor
+  ): Promise<LeadRecord | null> {
+    const params: unknown[] = [leadId, orgId, change.from, change.to];
+    const sets = ["stage = $4", "updated_at = now()"];
+    if (change.lostReason !== undefined) {
+      params.push(change.lostReason);
+      sets.push(`lost_reason = $${params.length}`);
+    }
+    if (change.convertedClientId) {
+      params.push(change.convertedClientId);
+      sets.push(`converted_client_id = $${params.length}`);
+    }
+    const { rows } = await q.query(
+      `update public.leads set ${sets.join(", ")} where lead_id = $1 and organization_id = $2 and stage = $3 returning *`,
+      params
+    );
+    if (!rows[0]) return null;
+    await this.addStageEvent({ leadId, organizationId: orgId, fromStage: change.from, toStage: change.to, changedBy: change.changedBy, reason: change.reason }, q);
+    return mapLead(rows[0]);
+  }
+
+  static async addStageEvent(
+    event: Omit<LeadStageEventRecord, "eventId" | "createdAt">,
+    q?: SqlExecutor
+  ): Promise<LeadStageEventRecord> {
+    const db = q ?? (await getDb());
+    const { rows } = await db.query(
+      `insert into public.lead_stage_events (event_id, lead_id, organization_id, from_stage, to_stage, changed_by, reason)
+       values ($1, $2, $3, $4, $5, $6, $7) returning *`,
+      [newId("lse"), event.leadId, event.organizationId, event.fromStage ?? null, event.toStage, event.changedBy ?? null, event.reason ?? null]
+    );
+    return fromRow<LeadStageEventRecord>(rows[0]);
+  }
+
+  static async getStageEvents(leadId: string, orgId: string, q?: SqlExecutor): Promise<LeadStageEventRecord[]> {
+    const db = q ?? (await getDb());
+    const { rows } = await db.query(
+      "select * from public.lead_stage_events where lead_id = $1 and organization_id = $2 order by created_at, event_id",
+      [leadId, orgId]
+    );
+    return rows.map((r) => fromRow<LeadStageEventRecord>(r));
   }
 
   static async delete(leadId: string, orgId: string, q?: SqlExecutor): Promise<boolean> {

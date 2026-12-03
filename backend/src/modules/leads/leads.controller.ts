@@ -1,84 +1,85 @@
 import { Request, Response } from "express";
-import { LeadsService } from "./leads.service.js";
+import { LeadsService, type Actor } from "./leads.service.js";
 import { resolveOrgId, extractId } from "../../common/resolve-org.js";
+
+const actorOf = (req: Request): Actor => ({ userId: req.user?.userId, name: req.user?.name, email: req.user?.email });
+const str = (v: unknown) => (typeof v === "string" ? v : undefined);
 
 export class LeadsController {
   static getLeads = async (req: Request, res: Response) => {
     const orgId = await resolveOrgId(req);
     const result = await LeadsService.getLeads({
       orgId,
-      search: req.query.search as string,
-      status: req.query.status as string,
-      category: req.query.category as string,
-      location: req.query.location as string,
-      sortBy: req.query.sortBy as string,
-      sortOrder: req.query.sortOrder === "asc" ? 1 : -1,
-      page: parseInt((req.query.page as string) || "1", 10),
-      limit: parseInt((req.query.limit as string) || "10", 10),
+      search: str(req.query.search),
+      stage: str(req.query.stage),
+      category: str(req.query.category),
+      page: parseInt(str(req.query.page) || "1", 10) || 1,
+      limit: parseInt(str(req.query.limit) || "10", 10) || 10,
     });
-
     return res.status(200).json(result);
   };
 
   static getLeadById = async (req: Request, res: Response) => {
-    const leadId = extractId(req.params.leadId);
     const orgId = await resolveOrgId(req);
-
-    const lead = await LeadsService.getLeadById(leadId, orgId);
-    if (!lead) {
-      return res.status(404).json({ error: "Lead not found" });
-    }
-
+    const lead = await LeadsService.getLeadDetail(extractId(req.params.leadId), orgId);
     return res.status(200).json({ lead });
   };
 
   static createLead = async (req: Request, res: Response) => {
     const orgId = await resolveOrgId(req);
-    const lead = await LeadsService.createLead(req.body, orgId);
+    const lead = await LeadsService.createLead(req.body, orgId, actorOf(req));
     return res.status(201).json({ success: true, lead });
   };
 
-  static updateLeadStatus = async (req: Request, res: Response) => {
-    const leadId = extractId(req.params.leadId);
+  static updateLead = async (req: Request, res: Response) => {
     const orgId = await resolveOrgId(req);
-
-    const lead = await LeadsService.updateLeadStatus(leadId, req.body.status, orgId);
-    if (!lead) {
-      return res.status(404).json({ error: "Lead not found" });
-    }
-
+    const lead = await LeadsService.updateLead(extractId(req.params.leadId), orgId, req.body, actorOf(req));
     return res.status(200).json({ success: true, lead });
   };
 
-  static runLeadAudit = async (req: Request, res: Response) => {
-    const leadId = extractId(req.params.leadId);
+  static deleteLead = async (req: Request, res: Response) => {
     const orgId = await resolveOrgId(req);
+    await LeadsService.deleteLead(extractId(req.params.leadId), orgId, actorOf(req));
+    return res.status(200).json({ success: true });
+  };
 
-    const result = await LeadsService.runLeadAudit(leadId, orgId);
-    if (!result) {
-      return res.status(404).json({ error: "Lead not found" });
-    }
+  static getNotes = async (req: Request, res: Response) => {
+    const orgId = await resolveOrgId(req);
+    const notes = await LeadsService.getNotes(extractId(req.params.leadId), orgId);
+    return res.status(200).json({ notes });
+  };
 
-    return res.status(200).json({
-      success: true,
-      message: `Autonomous audit executed for ${result.lead.businessName}`,
-      lead: result.lead,
-      audit: result.audit,
-    });
+  static addNote = async (req: Request, res: Response) => {
+    const orgId = await resolveOrgId(req);
+    const note = await LeadsService.addNote(extractId(req.params.leadId), orgId, req.body.text, actorOf(req));
+    return res.status(201).json({ success: true, note });
+  };
+
+  static runLeadAudit = async (req: Request, res: Response) => {
+    const orgId = await resolveOrgId(req);
+    const result = await LeadsService.runLeadAudit(extractId(req.params.leadId), orgId);
+    return res.status(200).json({ success: result.dataMode !== "unreachable", ...result });
   };
 
   static convertLeadToClient = async (req: Request, res: Response) => {
-    const leadId = extractId(req.params.leadId);
     const orgId = await resolveOrgId(req);
+    const result = await LeadsService.convertLeadToClient(extractId(req.params.leadId), orgId, req.body, actorOf(req));
+    return res.status(result.alreadyConverted ? 200 : 201).json({ success: true, ...result });
+  };
 
-    const result = await LeadsService.convertLeadToClient(leadId, orgId, req.body || {});
-    if (!result) {
-      return res.status(404).json({ error: "Lead not found" });
-    }
+  static exportCsv = async (req: Request, res: Response) => {
+    const orgId = await resolveOrgId(req);
+    const csv = await LeadsService.exportCsv(orgId);
+    const date = new Date().toISOString().slice(0, 10);
+    res.setHeader("Content-Type", "text/csv; charset=utf-8");
+    res.setHeader("Content-Disposition", `attachment; filename="leads-${date}.csv"`);
+    res.setHeader("Cache-Control", "no-store");
+    return res.status(200).send(csv);
+  };
 
-    return res.status(201).json({
-      success: true,
-      ...result,
-    });
+  static importCsv = async (req: Request, res: Response) => {
+    const orgId = await resolveOrgId(req);
+    const result = await LeadsService.importCsv(orgId, req.body.csv, req.body.source, actorOf(req));
+    return res.status(200).json({ success: true, ...result });
   };
 }

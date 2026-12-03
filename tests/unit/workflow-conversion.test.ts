@@ -26,7 +26,7 @@ describe("Phase 3: Lead -> Client -> Project -> Billing Conversion & n8n HMAC", 
     delete process.env.N8N_WEBHOOK_SECRET;
   });
 
-  it("converts a qualified lead into a Client and Project while enforcing tenant isolation", async () => {
+  it("converts a qualified lead into a Client and Project while enforcing tenant isolation", { timeout: 20000 }, async () => {
     const orgA = `org_conv_a_${Date.now()}`;
     const orgB = `org_conv_b_${Date.now()}`;
     const authA = makeAuthHeader(orgA, "founder-a");
@@ -56,26 +56,48 @@ describe("Phase 3: Lead -> Client -> Project -> Billing Conversion & n8n HMAC", 
       .send({});
     expect(forbiddenRes.status).toBe(404);
 
-    // 3. Audit empty-website lead honestly (no_website -> opp score 95)
+    // 3. Audit a lead with no website: nothing is measured, so no audit row is stored, but the
+    //    qualification rule still scores the missing website as a strong opportunity.
     const auditRes = await request(app)
       .post(`/api/v1/leads/${leadId}/audit`)
       .set("Authorization", authA)
       .send({});
     expect(auditRes.status).toBe(200);
-    expect(auditRes.body.audit.performanceScore).toBe(0);
+    expect(auditRes.body.dataMode).toBe("no_website");
+    expect(auditRes.body.audit).toBeNull();
     expect(auditRes.body.lead.opportunityScore).toBe(95);
 
-    // 4. Convert Lead -> Client + Initial Project
+    // 4. A Prospect cannot be converted; Won is reached only via conversion from Meeting onwards.
+    const tooEarly = await request(app).post(`/api/v1/leads/${leadId}/convert`).set("Authorization", authA).send({});
+    expect(tooEarly.status).toBe(422);
+    const wonByPatch = await request(app).patch(`/api/v1/leads/${leadId}`).set("Authorization", authA).send({ stage: "Won" });
+    expect(wonByPatch.status).toBe(422);
+    const toMeeting = await request(app).patch(`/api/v1/leads/${leadId}`).set("Authorization", authA).send({ stage: "Meeting" });
+    expect(toMeeting.status).toBe(200);
+    expect(toMeeting.body.lead.allowedNextStages).toContain("Won");
+
     const convertRes = await request(app)
       .post(`/api/v1/leads/${leadId}/convert`)
       .set("Authorization", authA)
-      .send({ monthlyRetainer: 45000 });
+      .send({ dealValue: 45000, projectTitle: "Sunrise Dental Care — Website" });
 
     expect(convertRes.status).toBe(201);
     expect(convertRes.body.success).toBe(true);
-    expect(convertRes.body.lead.qualificationStatus).toBe("Converted");
+    expect(convertRes.body.lead.stage).toBe("Won");
+    expect(convertRes.body.lead.convertedClientId).toBe(convertRes.body.client.clientId);
     expect(convertRes.body.client.name).toBe("Sunrise Dental Care");
+    expect(convertRes.body.client.totalValue).toBe(45000);
     expect(convertRes.body.project.name).toContain("Sunrise Dental Care");
+    expect(convertRes.body.project.progress).toBe(0);
+
+    // 4b. Converting again is idempotent: same client, nothing new created.
+    const again = await request(app).post(`/api/v1/leads/${leadId}/convert`).set("Authorization", authA).send({ dealValue: 1 });
+    expect(again.status).toBe(200);
+    expect(again.body.alreadyConverted).toBe(true);
+    expect(again.body.client.clientId).toBe(convertRes.body.client.clientId);
+    const clients = await request(app).get("/api/v1/clients").set("Authorization", authA);
+    expect(clients.status).toBe(200);
+    expect(clients.body.data.filter((c: { name: string }) => c.name === "Sunrise Dental Care")).toHaveLength(1);
 
     // 5. Create & verify Invoice for converted client
     const invoiceRes = await request(app)

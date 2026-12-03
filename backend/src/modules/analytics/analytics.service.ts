@@ -12,10 +12,15 @@ export class AnalyticsService {
 
     const leads = leadsRes.leads;
     const totalLeads = leads.length;
-    const convertedLeads = leads.filter((l) => l.qualificationStatus === "Converted").length;
-    const contactedLeads = leads.filter((l) => l.qualificationStatus === "Contacted" || l.qualificationStatus === "Qualified").length;
-    const qualifiedLeads = leads.filter((l) => l.qualificationStatus === "Qualified").length;
-    const proposalLeads = leads.filter((l) => l.qualificationStatus === "Proposal").length;
+    // Pipeline position today. A lead at Meeting has also passed Qualified/Interested, so each
+    // funnel step counts the leads currently at that stage or beyond (Lost leads only count as discovered).
+    const ORDER = ["Prospect", "Qualified", "Interested", "Meeting", "Requirements", "Proposal", "Negotiation", "Won"];
+    const reached = (stage: string) =>
+      leads.filter((l) => l.stage !== "Lost" && ORDER.indexOf(l.stage) >= ORDER.indexOf(stage)).length;
+    const convertedLeads = reached("Won");
+    const contactedLeads = reached("Interested");
+    const qualifiedLeads = reached("Qualified");
+    const proposalLeads = reached("Meeting");
 
     const conversionRate = totalLeads > 0 ? ((convertedLeads / totalLeads) * 100).toFixed(1) : "0.0";
 
@@ -39,11 +44,11 @@ export class AnalyticsService {
         arr: `₹${clients.reduce((acc, c) => acc + (c.totalValue || 0), 0).toLocaleString("en-IN")}`,
       },
       funnel: [
-        { stage: "Discovered", count: totalLeads, percentage: totalLeads > 0 ? 100 : 0 },
-        { stage: "Audited", count: qualifiedLeads, percentage: totalLeads > 0 ? Math.round((qualifiedLeads / totalLeads) * 100) : 0 },
-        { stage: "Contacted", count: contactedLeads, percentage: totalLeads > 0 ? Math.round((contactedLeads / totalLeads) * 100) : 0 },
-        { stage: "Meeting Booked", count: proposalLeads, percentage: totalLeads > 0 ? Math.round((proposalLeads / totalLeads) * 100) : 0 },
-        { stage: "Closed Won", count: convertedLeads, percentage: totalLeads > 0 ? Math.round((convertedLeads / totalLeads) * 100) : 0 },
+        { stage: "Prospects", count: totalLeads, percentage: totalLeads > 0 ? 100 : 0 },
+        { stage: "Qualified", count: qualifiedLeads, percentage: totalLeads > 0 ? Math.round((qualifiedLeads / totalLeads) * 100) : 0 },
+        { stage: "Interested", count: contactedLeads, percentage: totalLeads > 0 ? Math.round((contactedLeads / totalLeads) * 100) : 0 },
+        { stage: "Meeting", count: proposalLeads, percentage: totalLeads > 0 ? Math.round((proposalLeads / totalLeads) * 100) : 0 },
+        { stage: "Won", count: convertedLeads, percentage: totalLeads > 0 ? Math.round((convertedLeads / totalLeads) * 100) : 0 },
       ],
       channelPerformance: [
         { channel: "Email Outreach", sent: emailStats.sent, opened: emailStats.opened, replied: emailStats.replied, converted: 0, roi: "0%" },

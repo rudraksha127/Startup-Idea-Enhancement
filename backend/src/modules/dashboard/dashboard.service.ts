@@ -14,19 +14,10 @@ export class DashboardService {
     const leads = leadsRes?.leads || [];
 
     const totalLeads = leads.length;
-    const qualifiedLeads = leads.filter(
-      (l) => l.qualificationStatus === "Contacted" || (l as any).status === "Contacted"
-    ).length;
-    const activeOutreaches = leads.filter(
-      (l) =>
-        l.qualificationStatus === "Qualified" ||
-        l.qualificationStatus === "Proposal" ||
-        (l as any).status === "Replied" ||
-        (l as any).status === "Interested"
-    ).length;
-    const convertedClients =
-      projects.filter((p) => p.status === "Active").length ||
-      leads.filter((l) => l.qualificationStatus === "Converted" || (l as any).status === "Converted").length;
+    const at = (...stages: string[]) => leads.filter((l) => stages.includes(l.stage)).length;
+    const qualifiedLeads = at("Qualified");
+    const activeOutreaches = at("Interested", "Meeting", "Requirements", "Proposal", "Negotiation");
+    const convertedClients = at("Won");
 
     let totalBilled = 0;
     for (const inv of invoices) {
@@ -36,12 +27,15 @@ export class DashboardService {
     }
 
     const statusMap = {
-      New: leads.filter((l) => l.qualificationStatus === "New" || (l as any).status === "New").length,
-      Contacted: qualifiedLeads,
-      Qualified: leads.filter((l) => l.qualificationStatus === "Qualified").length,
-      Proposal: leads.filter((l) => l.qualificationStatus === "Proposal").length,
-      Converted: convertedClients,
-      Disqualified: leads.filter((l) => l.qualificationStatus === "Disqualified").length,
+      Prospect: at("Prospect"),
+      Qualified: qualifiedLeads,
+      Interested: at("Interested"),
+      Meeting: at("Meeting"),
+      Requirements: at("Requirements"),
+      Proposal: at("Proposal"),
+      Negotiation: at("Negotiation"),
+      Won: convertedClients,
+      Lost: at("Lost"),
     };
 
     // Calculate genuine source attribution from actual leads

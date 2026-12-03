@@ -1,27 +1,82 @@
 import { z } from "zod";
+import { STAGES } from "../modules/leads/stages.js";
 
+const optionalText = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max)
+    .optional()
+    .transform((v) => (v ? v : undefined));
+
+/**
+ * A new lead. Only what the caller actually knows is stored: no default rating, review count,
+ * score, location or image (those were fabricated before). Rating/review count are accepted only
+ * when they come from a real source such as the Google Places API.
+ */
 export const createLeadSchema = z.object({
-  businessName: z.string().min(2, "Business name is required"),
-  category: z.string().min(2, "Category is required"),
-  location: z.string().default("Indore"),
-  address: z.string().optional().default(""),
-  phone: z.string().optional().default(""),
-  email: z.string().email().optional().or(z.literal("")),
-  website: z.string().url().optional().or(z.literal("")),
-  source: z.string().default("Manual Import"),
-  rating: z.number().min(0).max(5).default(4.5),
-  reviewCount: z.number().min(0).default(12),
-  status: z
-    .enum(["New", "Contacted", "Interested", "Replied", "Converted", "Archived"])
-    .default("New"),
-  websiteScore: z.number().min(0).max(100).default(65),
-  opportunityScore: z.number().min(0).max(100).default(85),
-  imageUrl: z.string().default("/assets/urban-kitchen.jpg"),
+  businessName: z.string().trim().min(1, "Business name is required").max(200),
+  category: optionalText(100),
+  contactName: optionalText(120),
+  email: z
+    .string()
+    .trim()
+    .max(254)
+    .optional()
+    .transform((v) => (v ? v : undefined))
+    .pipe(z.string().email("Invalid email").optional()),
+  phone: optionalText(40),
+  website: optionalText(500),
+  address: optionalText(300),
+  city: optionalText(100),
+  /** Legacy UI field: "City, State" free text. Used for city when city is absent. */
+  location: optionalText(200),
+  source: optionalText(100),
+  sourceAttribution: optionalText(500),
+  googlePlaceId: optionalText(300),
+  rating: z.number().min(0).max(5).nullable().optional(),
+  reviewCount: z.number().int().min(0).nullable().optional(),
 });
 
-export const updateLeadStatusSchema = z.object({
-  status: z.enum(["New", "Contacted", "Interested", "Replied", "Converted", "Archived"]),
+/** Edits to a lead. `stage` moves go through the transition table (stages.ts). */
+export const updateLeadSchema = z
+  .object({
+    stage: z.enum(STAGES).optional(),
+    lostReason: optionalText(500),
+    stageNote: optionalText(500),
+    businessName: z.string().trim().min(1).max(200).optional(),
+    category: optionalText(100),
+    contactName: optionalText(120),
+    email: z
+      .string()
+      .trim()
+      .max(254)
+      .optional()
+      .transform((v) => (v ? v : undefined))
+      .pipe(z.string().email("Invalid email").optional()),
+    phone: optionalText(40),
+    website: optionalText(500),
+    address: optionalText(300),
+    city: optionalText(100),
+  })
+  .refine((v) => Object.values(v).some((x) => x !== undefined), { message: "Nothing to update" });
+
+export const addNoteSchema = z.object({
+  text: z.string().trim().min(1, "Note text is required").max(5000),
+});
+
+export const convertLeadSchema = z.object({
+  /** Agreed deal value in INR. No default: unknown stays 0, it is never invented. */
+  dealValue: z.number().min(0).max(1_000_000_000).optional(),
+  /** Creates a project for the new client when given. */
+  projectTitle: optionalText(200),
+});
+
+export const importLeadsSchema = z.object({
+  csv: z.string().min(1, "CSV text is required").max(2 * 1024 * 1024, "CSV is larger than 2 MB"),
+  source: optionalText(100),
 });
 
 export type CreateLeadInput = z.infer<typeof createLeadSchema>;
-
+export type UpdateLeadInput = z.infer<typeof updateLeadSchema>;
+export type ConvertLeadInput = z.infer<typeof convertLeadSchema>;

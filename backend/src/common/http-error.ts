@@ -6,7 +6,9 @@ export class HttpError extends Error {
   constructor(
     public readonly status: number,
     message: string,
-    public readonly code?: string
+    public readonly code?: string,
+    /** Extra, client-safe fields merged into the JSON error body (e.g. `duplicateOf`). */
+    public readonly details?: Record<string, unknown>
   ) {
     super(message);
     this.name = "HttpError";

@@ -1,3 +1,4 @@
+import type { Stage } from "../../modules/leads/stages.js";
 /**
  * Zoho Catalyst CloudScale Data Store Entity Types
  */
@@ -38,12 +39,32 @@ export interface LeadRecord {
   rating?: number;
   reviewCount?: number;
   opportunityScore?: number;
-  qualificationStatus: "New" | "Contacted" | "Qualified" | "Proposal" | "Converted" | "Disqualified";
+  stage: Stage;
+  contactName?: string;
+  email?: string;
+  /** Dedupe key: company domain from website or non-free-mail email (normalize.ts). */
+  domain?: string;
+  /** Dedupe key: E.164-style phone (normalize.ts). */
+  phoneNormalized?: string;
+  lostReason?: string;
+  /** Set once, in the conversion transaction; makes conversion idempotent. */
+  convertedClientId?: string;
   source: string;
   sourceAttribution?: string;
   googlePlaceId?: string;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface LeadStageEventRecord {
+  eventId: string;
+  leadId: string;
+  organizationId: string;
+  fromStage?: Stage | null;
+  toStage: Stage;
+  changedBy?: string | null;
+  reason?: string | null;
+  createdAt: string;
 }
 
 export interface LeadAuditRecord {

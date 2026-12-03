@@ -98,7 +98,7 @@ describe("n8n inbound webhooks (S3)", () => {
       organizationId: ORG_B,
       businessName: "Org B Bakery",
       category: "Bakery",
-      qualificationStatus: "New",
+      stage: "Prospect",
       source: "test",
     });
     const res = await signedWebhook("/api/v1/n8n/webhook/lead-audit", {
@@ -118,7 +118,7 @@ describe("n8n inbound webhooks (S3)", () => {
       organizationId: ORG_A,
       businessName: "Org A Dental",
       category: "Dental",
-      qualificationStatus: "New",
+      stage: "Prospect",
       source: "test",
     });
     const res = await signedWebhook("/api/v1/n8n/webhook/lead-audit", {
