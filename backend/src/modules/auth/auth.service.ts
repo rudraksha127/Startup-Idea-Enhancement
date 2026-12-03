@@ -3,6 +3,7 @@ import jwt from "jsonwebtoken";
 import { UsersRepository } from "../../repositories/users.repository.js";
 import { OrganizationsRepository } from "../../repositories/organizations.repository.js";
 import { ENV } from "../../config/env.js";
+import { getDb } from "../../infrastructure/persistence/sql/database.js";
 
 export class AuthService {
   static async registerUser(data: {
@@ -21,24 +22,34 @@ export class AuthService {
       "-" +
       Date.now().toString(36);
 
-    const org = await OrganizationsRepository.create({
-      orgId: `org_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
-      name: data.organizationName,
-      slug: orgSlug,
-      plan: "Pro",
-      credits: 250,
-    });
-
     const salt = await bcrypt.genSalt(10);
     const passwordHash = await bcrypt.hash(data.password, salt);
 
-    const user = await UsersRepository.create({
-      userId: `usr_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
-      name: data.name,
-      email: data.email.toLowerCase(),
-      passwordHash,
-      role: "owner",
-      organizationId: org.orgId,
+    // Organization and owner are created together or not at all.
+    const db = await getDb();
+    const { org, user } = await db.tx(async (t) => {
+      const org = await OrganizationsRepository.create(
+        {
+          orgId: `org_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+          name: data.organizationName,
+          slug: orgSlug,
+          plan: "Pro",
+          credits: 250,
+        },
+        t
+      );
+      const user = await UsersRepository.create(
+        {
+          userId: `usr_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+          name: data.name,
+          email: data.email.toLowerCase(),
+          passwordHash,
+          role: "owner",
+          organizationId: org.orgId,
+        },
+        t
+      );
+      return { org, user };
     });
 
     const token = jwt.sign(
@@ -83,18 +94,11 @@ export class AuthService {
       throw new Error("INVALID_CREDENTIALS");
     }
 
-    let org = await OrganizationsRepository.findById(user.organizationId);
+    // Every user row references its organization (foreign key), so a missing org means a
+    // corrupted account; refuse rather than inventing a new organization.
+    const org = await OrganizationsRepository.findById(user.organizationId);
     if (!org) {
-      org = await OrganizationsRepository.create({
-        orgId: user.organizationId || `org_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
-        name: `${user.name}'s Agency`,
-        slug: `agency-${user.userId.slice(-6)}`,
-        plan: "Pro",
-        credits: 250,
-      });
-      if (user.organizationId !== org.orgId) {
-        await UsersRepository.update(user.userId, { organizationId: org.orgId });
-      }
+      throw new Error("INVALID_CREDENTIALS");
     }
 
     const token = jwt.sign(

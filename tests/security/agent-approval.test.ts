@@ -103,3 +103,33 @@ describe("agent run approval", () => {
     expect((await AgentsRepository.findExecution(runId, ORG))?.status).toBe("FAILED");
   });
 });
+
+describe("credits (S10)", () => {
+  it("charges nothing for invalid input and refuses runs for an unknown organization", async () => {
+    const before = (await OrganizationsRepository.findById(ORG))!.credits;
+    const bad = await request(app).post(`/api/v1/agents/${AGENT}/run`).set("Authorization", owner).send({ channel: "Fax" });
+    expect(bad.status).toBe(400);
+    expect((await OrganizationsRepository.findById(ORG))!.credits).toBe(before);
+
+    await expect(
+      AgentOrchestrator.dispatchRun({ agentId: AGENT, organizationId: `org_missing_${stamp}`, inputPayload: { leadName: "x", businessName: "y" } })
+    ).rejects.toThrow(/INSUFFICIENT_CREDITS/);
+  });
+
+  it("never overspends under concurrency", async () => {
+    const orgId = `org_credits_${stamp}`;
+    await OrganizationsRepository.create({ orgId, name: "C", slug: orgId, plan: "free", credits: 3 });
+    const results = await Promise.all(Array.from({ length: 8 }, () => OrganizationsRepository.reserveCredits(orgId, 1)));
+    expect(results.filter((r) => r !== null)).toHaveLength(3);
+    expect((await OrganizationsRepository.findById(orgId))!.credits).toBe(0);
+  });
+
+  it("refunds the credit when an approved run fails", async () => {
+    const runId = await pausedRun();
+    const before = (await OrganizationsRepository.findById(ORG))!.credits;
+    const def = AgentOrchestrator.getAgentDefinition(AGENT)!;
+    vi.spyOn(def, "execute").mockRejectedValueOnce(new Error("provider down"));
+    await request(app).post(`/api/v1/agents/runs/${runId}/approve`).set("Authorization", owner).send({});
+    expect((await OrganizationsRepository.findById(ORG))!.credits).toBe(before + 1);
+  });
+});

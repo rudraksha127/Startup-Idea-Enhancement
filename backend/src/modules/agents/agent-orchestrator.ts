@@ -47,25 +47,6 @@ export interface ExecutionResult {
 export class AgentOrchestrator {
   private static registeredAgents: Map<string, AgentDefinition> = new Map();
   private static idempotencyCache: Map<string, Promise<ExecutionResult>> = new Map();
-  private static creditLocks: Map<string, Promise<void>> = new Map();
-
-  private static async reserveCreditAtomically(orgId: string): Promise<boolean> {
-    const prev = this.creditLocks.get(orgId) || Promise.resolve();
-    let granted = true;
-    const next = prev.then(async () => {
-      const org = await OrganizationsRepository.findById(orgId);
-      if (org && org.credits !== undefined) {
-        if (org.credits <= 0) {
-          granted = false;
-          return;
-        }
-        await OrganizationsRepository.update(org.orgId, { credits: org.credits - 1 });
-      }
-    });
-    this.creditLocks.set(orgId, next.catch(() => {}));
-    await next;
-    return granted;
-  }
 
   static initialize() {
     CANONICAL_AGENTS.forEach((agent) => {
@@ -144,23 +125,14 @@ export class AgentOrchestrator {
     addStatusTransition("CREATED", "Dispatch requested");
     const agentDef = this.getAgentDefinition(req.agentId);
     if (!agentDef) {
-      throw new Error(`AGENT_NOT_FOUND: Unknown agent '${req.agentId}'`);
+      throw new HttpError(404, `AGENT_NOT_FOUND: Unknown agent '${req.agentId}'`, "AGENT_NOT_FOUND");
     }
 
     addStatusTransition("QUEUED", "Execution slot allocated");
     addLog("info", `Enqueued ${agentDef.name} [v${agentDef.version}] for execution`);
 
-    // 2. Budget & Permission Validation (serialized per organization)
-    addStatusTransition("VALIDATING", "Validating configuration & reserving credit budget");
-    const hasSufficientCredits = await this.reserveCreditAtomically(req.organizationId);
-
-    if (!hasSufficientCredits) {
-      addStatusTransition("FAILED", "Insufficient organization credits");
-      addLog("error", "Execution rejected: Organization credit balance is 0");
-      throw new Error("INSUFFICIENT_CREDITS: Please recharge organization credits.");
-    }
-
-    // 3. Input Validation
+    // 2. Input validation first, so a bad request never costs a credit.
+    addStatusTransition("VALIDATING", "Validating input & reserving credit budget");
     let validatedInput: any = {};
     try {
       validatedInput = agentDef.inputSchema.parse(req.inputPayload || {});
@@ -168,7 +140,15 @@ export class AgentOrchestrator {
     } catch (valErr: any) {
       addStatusTransition("FAILED", "Input schema validation failure");
       addLog("error", `Schema validation error: ${valErr.message}`);
-      throw new Error(`VALIDATION_FAILED: ${valErr.message}`);
+      throw new HttpError(400, `VALIDATION_FAILED: ${valErr.message}`, "VALIDATION_FAILED");
+    }
+
+    // 3. Budget: one atomic conditional UPDATE; works across processes. Unknown org gets nothing.
+    const remaining = await OrganizationsRepository.reserveCredits(req.organizationId, 1);
+    if (remaining === null) {
+      addStatusTransition("FAILED", "Insufficient organization credits");
+      addLog("error", "Execution rejected: no credits available for this organization");
+      throw new HttpError(402, "INSUFFICIENT_CREDITS: Please recharge organization credits.", "INSUFFICIENT_CREDITS");
     }
 
     // 4. Execution or Human Approval Gate
@@ -229,6 +209,7 @@ export class AgentOrchestrator {
     } catch (execErr: any) {
       addStatusTransition("FAILED", `Runtime execution error: ${execErr.message}`);
       addLog("error", `Execution failed: ${execErr.message}`);
+      await OrganizationsRepository.refundCredits(req.organizationId, 1).catch(() => undefined);
       throw execErr;
     }
 
@@ -321,6 +302,7 @@ export class AgentOrchestrator {
       });
     } catch (execErr: any) {
       addLog("error", `Execution failed: ${execErr.message}`);
+      await OrganizationsRepository.refundCredits(orgId, 1).catch(() => undefined);
       await AgentsRepository.transitionExecution(runId, orgId, "RUNNING", "FAILED", {
         outputJson: JSON.stringify({ error: execErr.message, approvedBy: approverId }),
         latencyMs: Date.now() - startTime,

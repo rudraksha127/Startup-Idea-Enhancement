@@ -1,10 +1,21 @@
-import { describe, it, expect } from "vitest";
+// @vitest-environment node
+import { beforeAll, describe, it, expect } from "vitest";
 import request from "supertest";
 import jwt from "jsonwebtoken";
 import { app } from "../../backend/src/app.js";
 import { ENV } from "../../backend/src/config/env.js";
 import { AgentOrchestrator } from "../../backend/src/modules/agents/agent-orchestrator.js";
 import { CANONICAL_AGENTS } from "../../backend/src/modules/agents/definitions/index.js";
+import { OrganizationsRepository } from "../../backend/src/repositories/organizations.repository.js";
+
+// Runs cost credits, and an unknown organization gets none, so the tenants must really exist.
+beforeAll(async () => {
+  for (const orgId of ["test-org-1", "507f191e810c19729de860ea"]) {
+    if (!(await OrganizationsRepository.findById(orgId))) {
+      await OrganizationsRepository.create({ orgId, name: orgId, slug: orgId, plan: "free", credits: 50 });
+    }
+  }
+});
 
 const authHeader = `Bearer ${jwt.sign(
   {
