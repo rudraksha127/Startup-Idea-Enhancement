@@ -1,6 +1,8 @@
 import { HttpError } from "../../common/http-error.js";
 import { verifyTimestampedSignature } from "../../common/webhook-signature.js";
 import { InvoicesRepository } from "../../repositories/invoices.repository.js";
+import { getDb } from "../../infrastructure/persistence/sql/database.js";
+import type { SqlExecutor } from "../../infrastructure/persistence/sql/executor.js";
 import { InvoiceRecord } from "../../infrastructure/persistence/records.js";
 
 export class BillingService {
@@ -94,19 +96,20 @@ export class BillingService {
     };
   }
 
-  // Idempotency cache for processed webhook event IDs
-  private static processedWebhookEvents = new Set<string>();
-
   /**
    * Resolves the invoice a verified Stripe event refers to. When the event carries
    * `metadata.organizationId`, the lookup is scoped to that tenant, so a signed event for
    * one organisation can never change another organisation's invoice.
    */
-  private static async findWebhookInvoice(invoiceRef: string, payloadObj: Record<string, any>): Promise<InvoiceRecord | null> {
+  private static async findWebhookInvoice(
+    invoiceRef: string,
+    payloadObj: Record<string, any>,
+    t: SqlExecutor
+  ): Promise<InvoiceRecord | null> {
     const orgId: string | undefined = payloadObj.metadata?.organizationId || undefined;
     const inv =
-      (orgId ? await InvoicesRepository.findById(invoiceRef, orgId) : null) ||
-      (await InvoicesRepository.findByStripeId(invoiceRef));
+      (orgId ? await InvoicesRepository.findById(invoiceRef, orgId, t) : null) ||
+      (await InvoicesRepository.findByStripeId(invoiceRef, t));
     if (inv && orgId && inv.organizationId !== orgId) return null;
     return inv;
   }
@@ -143,93 +146,100 @@ export class BillingService {
       throw new HttpError(400, "Invalid webhook payload: missing event id or type", "WEBHOOK_PAYLOAD_INVALID");
     }
 
-    // 1. Idempotency check: Skip duplicate events
-    if (this.processedWebhookEvents.has(event.id)) {
+    // Idempotency: record the event and apply it in ONE transaction. A redelivery finds the
+    // record and is skipped (across restarts and instances); a failure rolls both back so the
+    // provider's retry is processed.
+    const db = await getDb();
+    return db.tx(async (t) => {
+      const claimed = await t.query(
+        `insert into public.processed_webhook_events (provider, event_id, event_type) values ('stripe', $1, $2)
+         on conflict (provider, event_id) do nothing returning event_id`,
+        [event.id, event.type]
+      );
+      if (claimed.rowCount === 0) {
+        return {
+          success: true,
+          received: true,
+          duplicate: true,
+          action: "DUPLICATE_IGNORED",
+          eventId: event.id,
+          status: "DUPLICATE_IGNORED",
+          message: `Event ${event.id} already processed. Skipping.`,
+        };
+      }
+
+      const payloadObj = event.data?.object || {};
+      const invoiceRef = payloadObj.client_reference_id || payloadObj.metadata?.invoiceId || payloadObj.invoice_id || payloadObj.id;
+      let invoiceUpdated = false;
+      let newStatus = "";
+      let action = "ACKNOWLEDGED";
+
+      switch (event.type) {
+        case "checkout.session.completed":
+        case "invoice.paid":
+        case "invoice.payment_succeeded": {
+          newStatus = "Paid";
+          action = "INVOICE_PAID";
+          if (invoiceRef) {
+            const inv = await this.findWebhookInvoice(invoiceRef, payloadObj, t);
+            if (inv) {
+              await InvoicesRepository.update(inv.invoiceId, inv.organizationId, {
+                status: "Paid",
+                paidAt: new Date().toISOString(),
+                paymentMethod: "Stripe Webhook",
+                stripeInvoiceId: payloadObj.id || invoiceRef,
+              }, t);
+              invoiceUpdated = true;
+            }
+          }
+          break;
+        }
+
+        case "invoice.payment_failed": {
+          newStatus = "Overdue";
+          action = "PAYMENT_FAILED_LOGGED";
+          if (invoiceRef) {
+            const inv = await this.findWebhookInvoice(invoiceRef, payloadObj, t);
+            if (inv) {
+              await InvoicesRepository.update(inv.invoiceId, inv.organizationId, {
+                status: "Overdue",
+              }, t);
+              invoiceUpdated = true;
+            }
+          }
+          break;
+        }
+
+        case "charge.refunded": {
+          newStatus = "Cancelled";
+          action = "PAYMENT_REFUNDED";
+          if (invoiceRef) {
+            const inv = await this.findWebhookInvoice(invoiceRef, payloadObj, t);
+            if (inv) {
+              await InvoicesRepository.update(inv.invoiceId, inv.organizationId, {
+                status: "Cancelled",
+              }, t);
+              invoiceUpdated = true;
+            }
+          }
+          break;
+        }
+
+        default:
+          newStatus = "Acknowledged";
+          action = "ACKNOWLEDGED";
+      }
+
       return {
         success: true,
         received: true,
-        duplicate: true,
-        action: "DUPLICATE_IGNORED",
+        action,
         eventId: event.id,
-        status: "DUPLICATE_IGNORED",
-        message: `Event ${event.id} already processed. Skipping.`,
+        eventType: event.type,
+        newStatus,
+        invoiceUpdated,
+        processedAt: new Date().toISOString(),
       };
-    }
-
-    const payloadObj = event.data?.object || {};
-    const invoiceRef = payloadObj.client_reference_id || payloadObj.metadata?.invoiceId || payloadObj.invoice_id || payloadObj.id;
-    let invoiceUpdated = false;
-    let newStatus = "";
-    let action = "ACKNOWLEDGED";
-
-    switch (event.type) {
-      case "checkout.session.completed":
-      case "invoice.paid":
-      case "invoice.payment_succeeded": {
-        newStatus = "Paid";
-        action = "INVOICE_PAID";
-        if (invoiceRef) {
-          const inv = await this.findWebhookInvoice(invoiceRef, payloadObj);
-          if (inv) {
-            await InvoicesRepository.update(inv.invoiceId, inv.organizationId, {
-              status: "Paid",
-              paidAt: new Date().toISOString(),
-              paymentMethod: "Stripe Webhook",
-              stripeInvoiceId: payloadObj.id || invoiceRef,
-            });
-            invoiceUpdated = true;
-          }
-        }
-        break;
-      }
-
-      case "invoice.payment_failed": {
-        newStatus = "Overdue";
-        action = "PAYMENT_FAILED_LOGGED";
-        if (invoiceRef) {
-          const inv = await this.findWebhookInvoice(invoiceRef, payloadObj);
-          if (inv) {
-            await InvoicesRepository.update(inv.invoiceId, inv.organizationId, {
-              status: "Overdue",
-            });
-            invoiceUpdated = true;
-          }
-        }
-        break;
-      }
-
-      case "charge.refunded": {
-        newStatus = "Cancelled";
-        action = "PAYMENT_REFUNDED";
-        if (invoiceRef) {
-          const inv = await this.findWebhookInvoice(invoiceRef, payloadObj);
-          if (inv) {
-            await InvoicesRepository.update(inv.invoiceId, inv.organizationId, {
-              status: "Cancelled",
-            });
-            invoiceUpdated = true;
-          }
-        }
-        break;
-      }
-
-      default:
-        newStatus = "Acknowledged";
-        action = "ACKNOWLEDGED";
-    }
-
-    // Mark event ID as processed in idempotency set
-    this.processedWebhookEvents.add(event.id);
-
-    return {
-      success: true,
-      received: true,
-      action,
-      eventId: event.id,
-      eventType: event.type,
-      newStatus,
-      invoiceUpdated,
-      processedAt: new Date().toISOString(),
-    };
+    });
   }
 }

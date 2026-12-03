@@ -6,6 +6,7 @@ import { BillingService } from "../../backend/src/modules/billing/billing.servic
 import { InvoicesRepository } from "../../backend/src/repositories/invoices.repository.js";
 import { signTimestamped } from "../../backend/src/common/webhook-signature.js";
 import { OrganizationsRepository } from "../../backend/src/repositories/organizations.repository.js";
+import { getDb } from "../../backend/src/infrastructure/persistence/sql/database.js";
 
 beforeAll(async () => {
   for (const orgId of ["org_forgery_target", "org_webhook_ok", "org_owner", "org_other"]) {
@@ -118,6 +119,41 @@ describe("Stripe billing webhook (S1: forged events must be rejected)", () => {
     expect(second.status).toBe(200);
     expect(second.body.duplicate).toBe(true);
     expect(second.body.action).toBe("DUPLICATE_IGNORED");
+  });
+
+  it("records processed events in the database, so de-duplication survives a restart", async () => {
+    const eventId = "evt_durable_" + Date.now();
+    await signedPost({ id: eventId, type: "invoice.paid", data: { object: { id: "in_none" } } });
+    const db = await getDb();
+    const { rows } = await db.query<{ event_type: string }>(
+      "select event_type from public.processed_webhook_events where provider = 'stripe' and event_id = $1",
+      [eventId]
+    );
+    expect(rows).toEqual([{ event_type: "invoice.paid" }]);
+  });
+
+  it("does not record an event whose processing failed, so the provider's retry is applied", async () => {
+    const invoice = await BillingService.createInvoice("org_webhook_ok", { clientName: "Retry", amount: 10 });
+    const eventId = "evt_retry_" + Date.now();
+    const body = {
+      id: eventId,
+      type: "invoice.paid",
+      data: { object: { id: "in_retry", client_reference_id: invoice.invoiceId, metadata: { organizationId: "org_webhook_ok" } } },
+    };
+    const original = InvoicesRepository.update;
+    InvoicesRepository.update = (async () => {
+      throw new Error("db write failed");
+    }) as typeof InvoicesRepository.update;
+    try {
+      const failed = await signedPost(body);
+      expect(failed.status).toBe(500);
+    } finally {
+      InvoicesRepository.update = original;
+    }
+    const retried = await signedPost(body);
+    expect(retried.status).toBe(200);
+    expect(retried.body.duplicate).toBeUndefined();
+    expect((await InvoicesRepository.findById(invoice.invoiceId, "org_webhook_ok"))?.status).toBe("Paid");
   });
 
   it("logs payment failures for signed events", async () => {

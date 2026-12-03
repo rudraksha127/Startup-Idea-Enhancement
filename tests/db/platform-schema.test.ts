@@ -14,7 +14,7 @@ const MIGRATIONS_DIR = path.resolve(__dirname, "../../supabase/migrations");
 const TABLES = [
   "organizations", "users", "leads", "lead_audits", "lead_notes", "campaigns", "outreach_messages",
   "replies", "meetings", "proposals", "clients", "projects", "tasks", "invoices", "templates",
-  "agent_configs", "agent_executions", "audit_logs",
+  "agent_configs", "agent_executions", "audit_logs", "processed_webhook_events",
 ];
 
 let db: PGlite;
@@ -57,7 +57,7 @@ afterAll(async () => {
 });
 
 describe("platform schema migration", () => {
-  it("creates all 18 tables with row level security enabled", async () => {
+  it("creates every table with row level security enabled", async () => {
     const { rows } = await db.query<{ relname: string; relrowsecurity: boolean }>(
       `select relname, relrowsecurity from pg_class
        where relnamespace = 'public'::regnamespace and relkind = 'r' order by relname`
