@@ -1,8 +1,16 @@
-import { describe, it, expect } from "vitest";
+// @vitest-environment node
+import { beforeAll, describe, it, expect } from "vitest";
 import request from "supertest";
 import jwt from "jsonwebtoken";
 import { app } from "../../backend/src/app.js";
 import { ENV } from "../../backend/src/config/env.js";
+import { OrganizationsRepository } from "../../backend/src/repositories/organizations.repository.js";
+
+beforeAll(async () => {
+  if (!(await OrganizationsRepository.findById("test-org-id"))) {
+    await OrganizationsRepository.create({ orgId: "test-org-id", name: "Test Org", slug: "test-org-id", plan: "free", credits: 0 });
+  }
+});
 
 const authHeader = `Bearer ${jwt.sign(
   {
@@ -17,7 +25,17 @@ const authHeader = `Bearer ${jwt.sign(
 )}`;
 
 describe("Billing & Website Templates Modules", () => {
+  it("GET /api/v1/billing/invoices starts empty: no seeded or placeholder invoices", async () => {
+    const res = await request(app).get("/api/v1/billing/invoices").set("Authorization", authHeader);
+    expect(res.status).toBe(200);
+    expect(res.body.invoices).toEqual([]);
+  });
+
   it("GET /api/v1/billing/invoices returns collection of invoices", async () => {
+    await request(app)
+      .post("/api/v1/billing/invoices")
+      .set("Authorization", authHeader)
+      .send({ clientName: "Listed Client", projectTitle: "Site", amount: 1000, status: "Pending" });
     const res = await request(app)
       .get("/api/v1/billing/invoices")
       .set("Authorization", authHeader);

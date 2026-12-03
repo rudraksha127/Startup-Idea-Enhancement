@@ -1,10 +1,17 @@
 // @vitest-environment node
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeAll, beforeEach, afterEach } from "vitest";
 import request from "supertest";
 import { app } from "../../backend/src/app.js";
 import { BillingService } from "../../backend/src/modules/billing/billing.service.js";
 import { InvoicesRepository } from "../../backend/src/repositories/invoices.repository.js";
 import { signTimestamped } from "../../backend/src/common/webhook-signature.js";
+import { OrganizationsRepository } from "../../backend/src/repositories/organizations.repository.js";
+
+beforeAll(async () => {
+  for (const orgId of ["org_forgery_target", "org_webhook_ok", "org_owner", "org_other"]) {
+    await OrganizationsRepository.create({ orgId, name: orgId, slug: orgId, plan: "free", credits: 0 });
+  }
+});
 
 // Test-only placeholder secret, not a real credential.
 const TEST_SECRET = "whsec_test_placeholder_for_unit_tests";

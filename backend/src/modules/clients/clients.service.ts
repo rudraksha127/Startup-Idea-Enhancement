@@ -34,7 +34,7 @@ export class ClientsService {
     return { clients, total: clients.length };
   }
 
-  static async getClientById(id: string, orgId?: string): Promise<ClientRecord | null> {
+  static async getClientById(id: string, orgId: string): Promise<ClientRecord | null> {
     return ClientsRepository.findById(id, orgId);
   }
 

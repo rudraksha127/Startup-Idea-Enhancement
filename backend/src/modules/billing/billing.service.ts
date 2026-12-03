@@ -5,23 +5,8 @@ import { InvoiceRecord } from "../../infrastructure/persistence/zoho-catalyst/ca
 
 export class BillingService {
   static async listInvoices(orgId: string, status?: string): Promise<InvoiceRecord[]> {
-    let all = await InvoicesRepository.findByOrg(orgId);
-    if (all.length === 0) {
-      const initial = await InvoicesRepository.create({
-        invoiceId: `inv_init_${orgId}`,
-        organizationId: orgId,
-        clientId: `cli_init_${orgId}`,
-        clientName: "Starter Client Corp",
-        projectTitle: "Agency Website Redesign & SEO Setup",
-        invoiceNumber: "INV-2026-001",
-        amount: 85000,
-        currency: "INR",
-        status: "Paid",
-        dueDate: new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString(),
-        paymentMethod: "Razorpay / Stripe",
-      });
-      all = [initial];
-    }
+    // No seeded or placeholder invoices: a new organization simply has none.
+    const all = await InvoicesRepository.findByOrg(orgId);
     if (!status || status === "All") {
       return all;
     }
@@ -119,7 +104,9 @@ export class BillingService {
    */
   private static async findWebhookInvoice(invoiceRef: string, payloadObj: Record<string, any>): Promise<InvoiceRecord | null> {
     const orgId: string | undefined = payloadObj.metadata?.organizationId || undefined;
-    const inv = (await InvoicesRepository.findById(invoiceRef, orgId)) || (await InvoicesRepository.findByStripeId(invoiceRef));
+    const inv =
+      (orgId ? await InvoicesRepository.findById(invoiceRef, orgId) : null) ||
+      (await InvoicesRepository.findByStripeId(invoiceRef));
     if (inv && orgId && inv.organizationId !== orgId) return null;
     return inv;
   }
