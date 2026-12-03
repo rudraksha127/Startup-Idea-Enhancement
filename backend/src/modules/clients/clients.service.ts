@@ -1,3 +1,4 @@
+import { ClientUpdateSchema } from "../../validators/update-schemas.js";
 import { ClientsRepository } from "../../repositories/clients.repository.js";
 import { ClientRecord } from "../../infrastructure/persistence/zoho-catalyst/catalyst.types.js";
 
@@ -55,9 +56,10 @@ export class ClientsService {
     });
   }
 
-  static async updateClient(id: string, data: Record<string, any>, orgId?: string): Promise<ClientRecord | null> {
+  static async updateClient(id: string, data: unknown, orgId: string): Promise<ClientRecord | null> {
+    const patch = ClientUpdateSchema.parse(data ?? {});
     const client = await ClientsRepository.findById(id, orgId);
     if (!client) return null;
-    return ClientsRepository.update(client.clientId, client.organizationId, data);
+    return ClientsRepository.update(client.clientId, orgId, patch);
   }
 }

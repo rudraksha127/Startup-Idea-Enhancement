@@ -1,3 +1,4 @@
+import { ProjectUpdateSchema } from "../../validators/update-schemas.js";
 import { ProjectsRepository } from "../../repositories/projects.repository.js";
 import { ProjectRecord } from "../../infrastructure/persistence/zoho-catalyst/catalyst.types.js";
 
@@ -29,9 +30,10 @@ export class ProjectsService {
     });
   }
 
-  static async updateProject(id: string, data: Record<string, any>, orgId: string): Promise<ProjectRecord | null> {
+  static async updateProject(id: string, data: unknown, orgId: string): Promise<ProjectRecord | null> {
+    const patch = ProjectUpdateSchema.parse(data ?? {});
     const project = await ProjectsRepository.findById(id, orgId);
     if (!project) return null;
-    return ProjectsRepository.update(project.projectId, orgId, data);
+    return ProjectsRepository.update(project.projectId, orgId, patch);
   }
 }

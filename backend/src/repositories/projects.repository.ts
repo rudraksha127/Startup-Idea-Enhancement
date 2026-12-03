@@ -1,3 +1,4 @@
+import { HttpError } from "../common/http-error.js";
 import { catalystClient } from "../infrastructure/persistence/zoho-catalyst/catalyst.client.js";
 import { ProjectRecord, TaskRecord } from "../infrastructure/persistence/zoho-catalyst/catalyst.types.js";
 
@@ -22,11 +23,13 @@ export class ProjectsRepository {
   }
 
   static async update(projectId: string, orgId: string, data: Partial<ProjectRecord>): Promise<ProjectRecord> {
-    return catalystClient.updateRow<ProjectRecord>("Projects", projectId, data);
+    const updated = await catalystClient.updateScoped<ProjectRecord>("Projects", "projectId", projectId, orgId, data);
+    if (!updated) throw new HttpError(404, "Projects record not found", "NOT_FOUND");
+    return updated;
   }
 
   static async delete(projectId: string, orgId: string): Promise<boolean> {
-    return catalystClient.deleteRow("Projects", projectId);
+    return catalystClient.deleteScoped("Projects", "projectId", projectId, orgId);
   }
 
   static async findTasks(projectId: string, orgId: string): Promise<TaskRecord[]> {

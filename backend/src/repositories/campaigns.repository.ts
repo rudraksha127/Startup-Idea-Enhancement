@@ -1,3 +1,4 @@
+import { HttpError } from "../common/http-error.js";
 import { catalystClient } from "../infrastructure/persistence/zoho-catalyst/catalyst.client.js";
 import { CampaignRecord, OutreachMessageRecord, ReplyRecord, MeetingRecord } from "../infrastructure/persistence/zoho-catalyst/catalyst.types.js";
 
@@ -22,11 +23,13 @@ export class CampaignsRepository {
   }
 
   static async update(campaignId: string, orgId: string, data: Partial<CampaignRecord>): Promise<CampaignRecord> {
-    return catalystClient.updateRow<CampaignRecord>("Campaigns", campaignId, data);
+    const updated = await catalystClient.updateScoped<CampaignRecord>("Campaigns", "campaignId", campaignId, orgId, data);
+    if (!updated) throw new HttpError(404, "Campaigns record not found", "NOT_FOUND");
+    return updated;
   }
 
   static async delete(campaignId: string, orgId: string): Promise<boolean> {
-    return catalystClient.deleteRow("Campaigns", campaignId);
+    return catalystClient.deleteScoped("Campaigns", "campaignId", campaignId, orgId);
   }
 
   static async findMessages(campaignId: string, orgId: string): Promise<OutreachMessageRecord[]> {

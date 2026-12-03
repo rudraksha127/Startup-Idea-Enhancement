@@ -94,7 +94,10 @@ export class TeamsService {
       throw new Error("Team member not found or access denied");
     }
 
-    const updated = await UsersRepository.update(user.userId, { role });
+    const updated = await UsersRepository.updateInOrg(user.userId, orgId, { role });
+    if (!updated) {
+      throw new Error("Team member not found or access denied");
+    }
 
     return {
       id: updated.userId,
@@ -118,7 +121,7 @@ export class TeamsService {
       throw new Error("Cannot remove the organization owner");
     }
 
-    await UsersRepository.delete(user.userId);
+    await UsersRepository.deleteInOrg(user.userId, orgId);
     return { success: true, removedId: memberId, email: user.email };
   }
 }

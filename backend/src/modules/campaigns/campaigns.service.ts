@@ -1,3 +1,4 @@
+import { CampaignUpdateSchema } from "../../validators/update-schemas.js";
 import { CampaignsRepository } from "../../repositories/campaigns.repository.js";
 import { CampaignRecord } from "../../infrastructure/persistence/zoho-catalyst/catalyst.types.js";
 
@@ -33,10 +34,11 @@ export class CampaignsService {
     });
   }
 
-  static async updateCampaign(id: string, data: Record<string, any>, orgId: string): Promise<CampaignRecord | null> {
+  static async updateCampaign(id: string, data: unknown, orgId: string): Promise<CampaignRecord | null> {
+    const patch = CampaignUpdateSchema.parse(data ?? {});
     const campaign = await CampaignsRepository.findById(id, orgId);
     if (!campaign) return null;
-    return CampaignsRepository.update(campaign.campaignId, orgId, data);
+    return CampaignsRepository.update(campaign.campaignId, orgId, patch);
   }
 
   static async deleteCampaign(id: string, orgId: string): Promise<boolean> {

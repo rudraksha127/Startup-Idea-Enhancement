@@ -34,4 +34,14 @@ export class UsersRepository {
   static async delete(userId: string): Promise<boolean> {
     return catalystClient.deleteRow("Users", userId);
   }
+
+  /** Tenant-scoped update: only touches a user that belongs to `orgId`. */
+  static async updateInOrg(userId: string, orgId: string, data: Partial<UserRecord>): Promise<UserRecord | null> {
+    return catalystClient.updateScoped<UserRecord>("Users", "userId", userId, orgId, data);
+  }
+
+  /** Tenant-scoped delete: only removes a user that belongs to `orgId`. */
+  static async deleteInOrg(userId: string, orgId: string): Promise<boolean> {
+    return catalystClient.deleteScoped("Users", "userId", userId, orgId);
+  }
 }

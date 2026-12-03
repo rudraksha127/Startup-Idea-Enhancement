@@ -1,3 +1,4 @@
+import { HttpError } from "../common/http-error.js";
 import { catalystClient } from "../infrastructure/persistence/zoho-catalyst/catalyst.client.js";
 import { InvoiceRecord } from "../infrastructure/persistence/zoho-catalyst/catalyst.types.js";
 
@@ -31,6 +32,8 @@ export class InvoicesRepository {
   }
 
   static async update(invoiceId: string, orgId: string, data: Partial<InvoiceRecord>): Promise<InvoiceRecord> {
-    return catalystClient.updateRow<InvoiceRecord>("Invoices", invoiceId, data);
+    const updated = await catalystClient.updateScoped<InvoiceRecord>("Invoices", "invoiceId", invoiceId, orgId, data);
+    if (!updated) throw new HttpError(404, "Invoices record not found", "NOT_FOUND");
+    return updated;
   }
 }

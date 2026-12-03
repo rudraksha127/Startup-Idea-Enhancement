@@ -221,6 +221,36 @@ export class CatalystClient {
   }
 
   /**
+   * Tenant-scoped update (SECURITY_ASSESSMENT S5). The row must match BOTH its entity id and
+   * `organizationId`. Identity fields (`ROWID`, the id field, `organizationId`) can never be
+   * changed through `data`. Returns null when no row in that tenant matches.
+   */
+  public async updateScoped<T = any>(
+    tableName: string,
+    idField: string,
+    id: string,
+    orgId: string,
+    data: Record<string, any>
+  ): Promise<T | null> {
+    if (!orgId) throw new Error(`[Catalyst] updateScoped(${tableName}) requires an organizationId`);
+    const existing = await this.findOne<Record<string, any>>(tableName, { [idField]: id, organizationId: orgId });
+    if (!existing) return null;
+    const safe = { ...data };
+    delete safe.ROWID;
+    delete safe[idField];
+    delete safe.organizationId;
+    return this.updateRow<T>(tableName, String(existing.ROWID), safe);
+  }
+
+  /** Tenant-scoped delete. Returns false when no row in that tenant matches. */
+  public async deleteScoped(tableName: string, idField: string, id: string, orgId: string): Promise<boolean> {
+    if (!orgId) throw new Error(`[Catalyst] deleteScoped(${tableName}) requires an organizationId`);
+    const existing = await this.findOne<Record<string, any>>(tableName, { [idField]: id, organizationId: orgId });
+    if (!existing) return false;
+    return this.deleteRow(tableName, String(existing.ROWID));
+  }
+
+  /**
    * Delete a row by ROWID or entity ID
    */
   public async deleteRow(tableName: string, rowId: string): Promise<boolean> {
