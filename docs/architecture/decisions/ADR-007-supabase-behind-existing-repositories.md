@@ -54,9 +54,17 @@ Replace the storage behind the existing repository files with **Supabase Postgre
   - Standard SQL makes the later analytics (M4) straightforward.
 - **Negative:**
   - The Zoho Catalyst deployment path (ADR-005) loses its datastore role.
-  - Existing Catalyst or Mongo data, if any, is not migrated. We believe nothing in production needs migrating, but this is **UNVERIFIED** and must be confirmed with the founder before the old adapters are deleted.
+  - Existing Catalyst or Mongo data, if any, is not migrated. We believe nothing in production needs migrating, but this is **UNVERIFIED** and must be confirmed with the founder. Removing the adapter *code* (3 Dec 2026) deletes no data: anything already in a live Catalyst DataStore is still there, and the adapter is recoverable from git history.
 - **API layer (decided 3 December 2026): keep Express as the single API.**
   - The Next route handlers lose their duplicate MongoDB logic and become thin, authenticated pass-throughs to Express.
   - `NEXT_PUBLIC_API_URL` becomes required. No hardcoded default AppSail URL.
   - Reasons: the tested business logic already lives in Express, and the SSRF-safe audit engine needs full Node.js, which the Cloudflare Workers runtime only partly supports.
   - The cost is one extra service to host.
+
+## Amendment — 3 December 2026: driver and test database
+
+- **Driver:** the API talks to Supabase Postgres with `pg` over the connection-pooler URL (`DATABASE_URL`), behind a small `SqlExecutor` interface, not through supabase-js/PostgREST. Reason: lead conversion needs transactions, credits need a conditional `UPDATE … WHERE credits >= n RETURNING`, and dedupe needs `ON CONFLICT`, none of which PostgREST offers without stored procedures. The unused supabase-js client was removed.
+- **Tests and local development** run the same SQL on PGlite (Postgres compiled to WASM) with the Supabase migrations applied automatically. This replaces the "explicit in-memory repository" above; PGlite is refused when `NODE_ENV=production`.
+- **Fail closed:** the API refuses to start without `DATABASE_URL` (except under `NODE_ENV=test`).
+- **Status:** all repositories run on SQL; the Catalyst store and SDK are removed. Verified on PGlite only. Verification against a real Supabase project is **BLOCKED** on the founder providing a project and connection string.
+

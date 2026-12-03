@@ -18,12 +18,12 @@ describe("Integrations, Lead Audit & Outreach Capabilities", () => {
     { expiresIn: "1h" }
   );
 
-  it("IntegrationsService.testAllIntegrations returns status for all core providers including n8n and Zoho Catalyst", async () => {
+  it("IntegrationsService.testAllIntegrations returns status for all core providers including n8n and the database", async () => {
     const results = await IntegrationsService.testAllIntegrations();
     expect(results.length).toBeGreaterThanOrEqual(7);
 
     const providerNames = results.map((r) => r.provider);
-    expect(providerNames).toContain("Zoho Catalyst CloudScale");
+    expect(providerNames).toContain("Supabase Postgres");
     expect(providerNames).toContain("Google Gemini API");
     expect(providerNames).toContain("OpenAI API");
     expect(providerNames).toContain("Google Maps Platform");

@@ -1,7 +1,7 @@
 import { HttpError } from "../../common/http-error.js";
 import { verifyTimestampedSignature } from "../../common/webhook-signature.js";
 import { InvoicesRepository } from "../../repositories/invoices.repository.js";
-import { InvoiceRecord } from "../../infrastructure/persistence/zoho-catalyst/catalyst.types.js";
+import { InvoiceRecord } from "../../infrastructure/persistence/records.js";
 
 export class BillingService {
   static async listInvoices(orgId: string, status?: string): Promise<InvoiceRecord[]> {

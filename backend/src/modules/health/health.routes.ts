@@ -1,15 +1,21 @@
 import { Router, Request, Response } from "express";
-import { catalystClient } from "../../infrastructure/persistence/zoho-catalyst/catalyst.client.js";
+import { getDb } from "../../infrastructure/persistence/sql/database.js";
 
 export const healthRouter = Router();
 
-healthRouter.get("/", async (req: Request, res: Response) => {
+/** Reports the real result of `select 1` against the configured database. */
+healthRouter.get("/", async (_req: Request, res: Response) => {
+  const started = Date.now();
   let dbConnected = false;
+  let provider = "unknown";
+  let error: string | undefined;
   try {
-    await catalystClient.executeZCQL("SELECT ROWID FROM Leads");
+    const db = await getDb();
+    provider = db.kind === "pg" ? "Postgres (Supabase)" : "PGlite (local)";
+    await db.query("select 1");
     dbConnected = true;
   } catch (err) {
-    dbConnected = catalystClient.isMockMode();
+    error = err instanceof Error ? err.name : "DatabaseError";
   }
 
   res.status(dbConnected ? 200 : 503).json({
@@ -19,10 +25,10 @@ healthRouter.get("/", async (req: Request, res: Response) => {
     service: "agencyos-express-api",
     version: "1.0.0",
     database: {
-      provider: "Zoho Catalyst CloudScale Data Store",
+      provider,
       status: dbConnected ? "connected" : "disconnected",
-      mockMode: catalystClient.isMockMode(),
+      latencyMs: Date.now() - started,
+      ...(error ? { error } : {}),
     },
   });
 });
-

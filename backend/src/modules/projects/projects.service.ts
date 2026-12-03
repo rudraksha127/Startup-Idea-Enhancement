@@ -1,6 +1,6 @@
 import { ProjectUpdateSchema } from "../../validators/update-schemas.js";
 import { ProjectsRepository } from "../../repositories/projects.repository.js";
-import { ProjectRecord } from "../../infrastructure/persistence/zoho-catalyst/catalyst.types.js";
+import { ProjectRecord } from "../../infrastructure/persistence/records.js";
 
 export class ProjectsService {
   static async getProjects(orgId: string): Promise<ProjectRecord[]> {

@@ -1,7 +1,7 @@
 import { LeadsRepository } from "../../repositories/leads.repository.js";
 import { ProjectsRepository } from "../../repositories/projects.repository.js";
 import { InvoicesRepository } from "../../repositories/invoices.repository.js";
-import { catalystClient } from "../../infrastructure/persistence/zoho-catalyst/catalyst.client.js";
+import { AuditLogsRepository } from "../../repositories/audit-logs.repository.js";
 
 export class DashboardService {
   static async getMetrics(orgId: string) {
@@ -134,21 +134,15 @@ export class DashboardService {
     };
   }
 
+  /** The organization's 10 most recent audit-log entries (real events only). */
   static async getActivities(orgId: string) {
-    try {
-      const logs = await catalystClient.find<any>("AuditLogs", { organizationId: orgId });
-      if (logs && logs.length > 0) {
-        return logs.slice(0, 10).map((log: any) => ({
-          id: log.logId || log.ROWID || String(Math.random()),
-          title: log.action || "System Event",
-          detail: log.details || log.description || "Activity recorded",
-          time: log.createdAt || "Recently",
-          type: log.category || "activity",
-        }));
-      }
-    } catch {
-      // In clean baseline with no audit logs yet, return empty list
-    }
-    return [];
+    const logs = await AuditLogsRepository.findByOrg(orgId, 10);
+    return logs.map((log) => ({
+      id: log.auditId,
+      title: log.action,
+      detail: log.resource,
+      time: log.createdAt,
+      type: "activity",
+    }));
   }
 }

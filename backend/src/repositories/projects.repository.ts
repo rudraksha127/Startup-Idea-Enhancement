@@ -2,7 +2,7 @@ import { HttpError } from "../common/http-error.js";
 import { getDb } from "../infrastructure/persistence/sql/database.js";
 import type { SqlExecutor } from "../infrastructure/persistence/sql/executor.js";
 import { fromRow, insertSql, newId, setClause, toColumns } from "../infrastructure/persistence/sql/rows.js";
-import { ProjectRecord, TaskRecord } from "../infrastructure/persistence/zoho-catalyst/catalyst.types.js";
+import { ProjectRecord, TaskRecord } from "../infrastructure/persistence/records.js";
 
 const INSERTABLE = [
   "projectId", "clientId", "clientName", "organizationId", "name", "subtitle", "type", "status", "budget",

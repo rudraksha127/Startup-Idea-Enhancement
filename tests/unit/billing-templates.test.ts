@@ -103,7 +103,7 @@ describe("Billing & Website Templates Modules", () => {
 
   it("POST /api/v1/templates/:id/apply converts template into a new project workspace", async () => {
     const res = await request(app)
-      .post("/api/v1/templates/1/apply")
+      .post("/api/v1/templates/tpl-1/apply")
       .set("Authorization", authHeader)
       .send({
         projectName: "Spice Villa Redesign",
@@ -114,5 +114,21 @@ describe("Billing & Website Templates Modules", () => {
     expect(res.body.success).toBe(true);
     expect(res.body.applied).toBe(true);
     expect(res.body.project.title).toContain("Spice Villa");
+  });
+
+  it("POST /api/v1/templates/:id/apply returns 404 for an unknown template instead of using another one", async () => {
+    const res = await request(app)
+      .post("/api/v1/templates/does-not-exist/apply")
+      .set("Authorization", authHeader)
+      .send({ projectName: "X" });
+    expect(res.status).toBe(404);
+  });
+
+  it("template catalogue reports no invented ratings or usage counts", async () => {
+    const res = await request(app).get("/api/v1/templates").set("Authorization", authHeader);
+    for (const t of res.body.templates) {
+      expect(t.rating).toBeNull();
+      expect(t.usesCount).toBeNull();
+    }
   });
 });

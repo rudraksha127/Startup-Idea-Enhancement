@@ -1,6 +1,7 @@
 import { TemplatesRepository } from "../../repositories/templates.repository.js";
 import { ProjectsRepository } from "../../repositories/projects.repository.js";
-import { TemplateRecord } from "../../infrastructure/persistence/zoho-catalyst/catalyst.types.js";
+import { TemplateRecord } from "../../infrastructure/persistence/records.js";
+import { HttpError } from "../../common/http-error.js";
 
 export class TemplatesService {
   static async listTemplates(orgId: string, category?: string) {
@@ -10,8 +11,10 @@ export class TemplatesService {
       name: t.name,
       category: t.category,
       categoryBadge: t.categoryBadge || "bg-indigo-50 text-indigo-700",
-      rating: t.rating || 4.8,
-      usesCount: t.usesCount || 500,
+      // Real values only; null until real projects produce them.
+      rating: t.rating ?? null,
+      usesCount: t.usesCount ?? null,
+      basePrice: t.basePrice,
       description: t.description,
       img: t.previewImage || "/assets/templates/restaurant.jpg",
       thumbnails: [t.previewImage || "/assets/templates/restaurant.jpg"],
@@ -21,17 +24,15 @@ export class TemplatesService {
 
   static async getTemplateById(id: string, orgId: string) {
     const template = await TemplatesRepository.findById(id);
-    if (!template) {
-      const all = await TemplatesRepository.findAll();
-      return all[0] || null;
-    }
+    if (!template) return null;
     return {
       _id: template.templateId,
       name: template.name,
       category: template.category,
       categoryBadge: template.categoryBadge || "bg-indigo-50 text-indigo-700",
-      rating: template.rating || 4.8,
-      usesCount: template.usesCount || 500,
+      rating: template.rating ?? null,
+      usesCount: template.usesCount ?? null,
+      basePrice: template.basePrice,
       description: template.description,
       img: template.previewImage || "/assets/templates/restaurant.jpg",
       thumbnails: [template.previewImage || "/assets/templates/restaurant.jpg"],
@@ -65,7 +66,7 @@ export class TemplatesService {
   static async applyTemplate(templateId: string, orgId: string, projectName?: string, clientName?: string) {
     const template = await this.getTemplateById(templateId, orgId);
     if (!template) {
-      throw new Error("TEMPLATE_NOT_FOUND");
+      throw new HttpError(404, "Template not found", "TEMPLATE_NOT_FOUND");
     }
 
     const title = projectName || `${template.name} for ${clientName || "New Client"}`;
@@ -78,10 +79,11 @@ export class TemplatesService {
       subtitle: `Built from ${template.name}`,
       type: "Template Application",
       status: "Active",
-      budget: 50000,
+      // The template's own base price; nothing has been paid or delivered yet.
+      budget: template.basePrice ?? 0,
       amountPaid: 0,
-      amountDue: 50000,
-      progress: 15,
+      amountDue: template.basePrice ?? 0,
+      progress: 0,
     });
 
     return {

@@ -1,7 +1,7 @@
 import { getDb } from "../infrastructure/persistence/sql/database.js";
 import type { SqlExecutor } from "../infrastructure/persistence/sql/executor.js";
 import { fromRow, insertSql, newId, setClause, toColumns } from "../infrastructure/persistence/sql/rows.js";
-import { OrganizationRecord } from "../infrastructure/persistence/zoho-catalyst/catalyst.types.js";
+import { OrganizationRecord } from "../infrastructure/persistence/records.js";
 import { HttpError } from "../common/http-error.js";
 
 const INSERTABLE = ["orgId", "name", "slug", "plan", "credits"] as const;

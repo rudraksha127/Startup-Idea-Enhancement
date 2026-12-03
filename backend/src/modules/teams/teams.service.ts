@@ -1,7 +1,7 @@
 import bcrypt from "bcryptjs";
 import { UsersRepository } from "../../repositories/users.repository.js";
 import { OrganizationsRepository } from "../../repositories/organizations.repository.js";
-import { UserRecord } from "../../infrastructure/persistence/zoho-catalyst/catalyst.types.js";
+import { UserRecord } from "../../infrastructure/persistence/records.js";
 import { HttpError } from "../../common/http-error.js";
 import { normalizeRole } from "../../middleware/require-role.js";
 

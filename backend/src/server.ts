@@ -1,5 +1,4 @@
 import { app } from "./app.js";
-import { connectDB } from "./config/db.js";
 import { getDb, closeDb } from "./infrastructure/persistence/sql/database.js";
 import { ENV } from "./config/env.js";
 
@@ -9,7 +8,6 @@ async function startServer() {
     // Fail closed: refuse to serve without a working database (DATABASE_URL).
     const db = await getDb();
     console.log(`[Database] Connected (${db.kind === "pg" ? "Postgres" : "PGlite local"})`);
-    await connectDB();
 
     console.log(`[Server] Config: PORT=${ENV.PORT}, X_ZOHO_CATALYST_LISTEN_PORT=${process.env.X_ZOHO_CATALYST_LISTEN_PORT}, NODE_ENV=${ENV.NODE_ENV}`);
     const server = app.listen(ENV.PORT, "0.0.0.0", () => {

@@ -1,6 +1,6 @@
 import { ClientUpdateSchema } from "../../validators/update-schemas.js";
 import { ClientsRepository } from "../../repositories/clients.repository.js";
-import { ClientRecord } from "../../infrastructure/persistence/zoho-catalyst/catalyst.types.js";
+import { ClientRecord } from "../../infrastructure/persistence/records.js";
 
 export interface GetClientsQuery {
   orgId?: string;

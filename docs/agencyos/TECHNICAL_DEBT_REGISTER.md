@@ -4,7 +4,7 @@ Security items are tracked separately in [SECURITY_ASSESSMENT.md](SECURITY_ASSES
 
 | ID | Debt | Evidence | Consequence | Resolution | Status |
 |---|---|---|---|---|---|
-| T1 | Three disconnected stores: the in-memory Catalyst adapter, MongoDB, and the `DEFAULT_*` fixtures | `catalyst.client.ts`, 35 Next routes calling `connectToDatabase` | Data is lost on restart, and different screens show different "truths" | Inc 2 + 3 | OPEN |
+| T1 | Three disconnected stores: the in-memory Catalyst adapter, MongoDB, and the `DEFAULT_*` fixtures | `catalyst.client.ts`, 35 Next routes calling `connectToDatabase` | Data is lost on restart, and different screens show different "truths" | Inc 2 + 3 | PARTIAL — Express side done (all repositories on Postgres, Catalyst removed); Next/Mongo routes and fixtures remain for Inc 3 |
 | T2 | Domain logic is duplicated in Next: Mongo CRUD, a second audit engine, a second LLM gateway | `frontend/src/app/api/**`, `frontend/src/lib/audit`, `frontend/src/lib/ai` | Bugs have to be fixed twice, and the two copies drift apart | Inc 3 | OPEN |
 | T3 | The lead status/stage vocabulary differs across layers | `catalyst.types.ts:41` vs `lead.validator.ts:23` vs UI | Statuses and IDs show as undefined when the data comes from Express | Inc 4 | OPEN |
 | T4 | Mock chart arrays are shown as if they were real analytics | `analytics/page.tsx:51-236`, `billing/page.tsx:37-92` | Decisions get made on fake numbers | Inc 3 / 7 | OPEN |

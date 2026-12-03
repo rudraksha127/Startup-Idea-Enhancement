@@ -1,63 +1,124 @@
 import { HttpError } from "../common/http-error.js";
-import { catalystClient } from "../infrastructure/persistence/zoho-catalyst/catalyst.client.js";
-import { CampaignRecord, OutreachMessageRecord, ReplyRecord, MeetingRecord } from "../infrastructure/persistence/zoho-catalyst/catalyst.types.js";
+import { getDb } from "../infrastructure/persistence/sql/database.js";
+import type { SqlExecutor } from "../infrastructure/persistence/sql/executor.js";
+import { fromRow, insertSql, newId, setClause, toColumns } from "../infrastructure/persistence/sql/rows.js";
+import {
+  CampaignRecord,
+  OutreachMessageRecord,
+  ReplyRecord,
+  MeetingRecord,
+} from "../infrastructure/persistence/records.js";
+
+const INSERTABLE = [
+  "campaignId", "organizationId", "name", "service", "channel", "audience", "status", "sentCount", "openRate",
+  "replyRate", "meetingCount", "leadsTargeted", "openedCount", "repliedCount", "convertedCount", "templateSubject",
+  "dryRunMode",
+] as const;
+const UPDATABLE = INSERTABLE.filter((k) => k !== "campaignId" && k !== "organizationId");
+const MESSAGE_INSERTABLE = [
+  "messageId", "campaignId", "leadId", "organizationId", "channel", "subject", "body", "status", "sentAt",
+] as const;
+const REPLY_INSERTABLE = [
+  "replyId", "leadId", "organizationId", "sender", "body", "intent", "sentiment", "status", "receivedAt",
+] as const;
+const MEETING_INSERTABLE = [
+  "meetingId", "leadId", "organizationId", "title", "scheduledAt", "durationMinutes", "meetLink", "status",
+  "attendeesJson",
+] as const;
+
+const map = (r: Record<string, unknown>) => fromRow<CampaignRecord>(r);
 
 export class CampaignsRepository {
-  static async findByOrg(orgId: string): Promise<CampaignRecord[]> {
-    return catalystClient.find<CampaignRecord>("Campaigns", { organizationId: orgId });
+  static async findByOrg(orgId: string, q?: SqlExecutor): Promise<CampaignRecord[]> {
+    const db = q ?? (await getDb());
+    const { rows } = await db.query("select * from public.campaigns where organization_id = $1 order by created_at desc", [orgId]);
+    return rows.map(map);
   }
 
-  static async findById(campaignId: string, orgId?: string): Promise<CampaignRecord | null> {
-    const query: Record<string, any> = { campaignId };
-    if (orgId) query.organizationId = orgId;
-    const camps = await catalystClient.find<CampaignRecord>("Campaigns", query);
-    if (camps.length > 0) return camps[0];
-
-    const byRow = await catalystClient.find<CampaignRecord>("Campaigns", orgId ? { ROWID: campaignId, organizationId: orgId } : { ROWID: campaignId });
-    return byRow.length > 0 ? byRow[0] : null;
+  /** Tenant-scoped lookup. */
+  static async findById(campaignId: string, orgId: string, q?: SqlExecutor): Promise<CampaignRecord | null> {
+    const db = q ?? (await getDb());
+    const { rows } = await db.query("select * from public.campaigns where campaign_id = $1 and organization_id = $2", [
+      campaignId,
+      orgId,
+    ]);
+    return rows[0] ? map(rows[0]) : null;
   }
 
-  static async create(data: Omit<CampaignRecord, "ROWID" | "createdAt" | "updatedAt">): Promise<CampaignRecord> {
-    const campaignId = data.campaignId || `camp_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
-    return catalystClient.insertRow<CampaignRecord>("Campaigns", { ...data, campaignId });
+  static async create(data: Omit<CampaignRecord, "ROWID" | "createdAt" | "updatedAt">, q?: SqlExecutor): Promise<CampaignRecord> {
+    const db = q ?? (await getDb());
+    const { cols, vals } = toColumns({ ...data, campaignId: data.campaignId || newId("camp") }, INSERTABLE);
+    const { rows } = await db.query(insertSql("campaigns", cols), vals);
+    return map(rows[0]);
   }
 
-  static async update(campaignId: string, orgId: string, data: Partial<CampaignRecord>): Promise<CampaignRecord> {
-    const updated = await catalystClient.updateScoped<CampaignRecord>("Campaigns", "campaignId", campaignId, orgId, data);
-    if (!updated) throw new HttpError(404, "Campaigns record not found", "NOT_FOUND");
-    return updated;
+  static async update(campaignId: string, orgId: string, data: Partial<CampaignRecord>, q?: SqlExecutor): Promise<CampaignRecord> {
+    const db = q ?? (await getDb());
+    const { cols, vals } = toColumns(data, UPDATABLE);
+    if (cols.length === 0) {
+      const existing = await this.findById(campaignId, orgId, db);
+      if (!existing) throw new HttpError(404, "Campaigns record not found", "NOT_FOUND");
+      return existing;
+    }
+    const { rows } = await db.query(
+      `update public.campaigns set ${setClause(cols, 3)} where campaign_id = $1 and organization_id = $2 returning *`,
+      [campaignId, orgId, ...vals]
+    );
+    if (!rows[0]) throw new HttpError(404, "Campaigns record not found", "NOT_FOUND");
+    return map(rows[0]);
   }
 
-  static async delete(campaignId: string, orgId: string): Promise<boolean> {
-    return catalystClient.deleteScoped("Campaigns", "campaignId", campaignId, orgId);
+  static async delete(campaignId: string, orgId: string, q?: SqlExecutor): Promise<boolean> {
+    const db = q ?? (await getDb());
+    const { rowCount } = await db.query("delete from public.campaigns where campaign_id = $1 and organization_id = $2", [
+      campaignId,
+      orgId,
+    ]);
+    return rowCount > 0;
   }
 
-  static async findMessages(campaignId: string, orgId: string): Promise<OutreachMessageRecord[]> {
-    const filter: Record<string, any> = { organizationId: orgId };
-    if (campaignId) filter.campaignId = campaignId;
-    return catalystClient.find<OutreachMessageRecord>("OutreachMessages", filter);
+  /** Messages in the organization, optionally for one campaign (empty campaignId = all). */
+  static async findMessages(campaignId: string, orgId: string, q?: SqlExecutor): Promise<OutreachMessageRecord[]> {
+    const db = q ?? (await getDb());
+    const { rows } = campaignId
+      ? await db.query(
+          "select * from public.outreach_messages where organization_id = $1 and campaign_id = $2 order by created_at desc",
+          [orgId, campaignId]
+        )
+      : await db.query("select * from public.outreach_messages where organization_id = $1 order by created_at desc", [orgId]);
+    return rows.map((r) => fromRow<OutreachMessageRecord>(r));
   }
 
-  static async createMessage(data: Omit<OutreachMessageRecord, "ROWID" | "createdAt">): Promise<OutreachMessageRecord> {
-    const messageId = data.messageId || `msg_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
-    return catalystClient.insertRow<OutreachMessageRecord>("OutreachMessages", { ...data, messageId });
+  static async createMessage(data: Omit<OutreachMessageRecord, "ROWID" | "createdAt">, q?: SqlExecutor): Promise<OutreachMessageRecord> {
+    const db = q ?? (await getDb());
+    const { cols, vals } = toColumns({ ...data, messageId: data.messageId || newId("msg") }, MESSAGE_INSERTABLE);
+    const { rows } = await db.query(insertSql("outreach_messages", cols), vals);
+    return fromRow<OutreachMessageRecord>(rows[0]);
   }
 
-  static async findReplies(orgId: string): Promise<ReplyRecord[]> {
-    return catalystClient.find<ReplyRecord>("Replies", { organizationId: orgId });
+  static async findReplies(orgId: string, q?: SqlExecutor): Promise<ReplyRecord[]> {
+    const db = q ?? (await getDb());
+    const { rows } = await db.query("select * from public.replies where organization_id = $1 order by received_at desc", [orgId]);
+    return rows.map((r) => fromRow<ReplyRecord>(r));
   }
 
-  static async createReply(data: Omit<ReplyRecord, "ROWID">): Promise<ReplyRecord> {
-    const replyId = data.replyId || `rep_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
-    return catalystClient.insertRow<ReplyRecord>("Replies", { ...data, replyId });
+  static async createReply(data: Omit<ReplyRecord, "ROWID">, q?: SqlExecutor): Promise<ReplyRecord> {
+    const db = q ?? (await getDb());
+    const { cols, vals } = toColumns({ ...data, replyId: data.replyId || newId("rep") }, REPLY_INSERTABLE);
+    const { rows } = await db.query(insertSql("replies", cols), vals);
+    return fromRow<ReplyRecord>(rows[0]);
   }
 
-  static async findMeetings(orgId: string): Promise<MeetingRecord[]> {
-    return catalystClient.find<MeetingRecord>("Meetings", { organizationId: orgId });
+  static async findMeetings(orgId: string, q?: SqlExecutor): Promise<MeetingRecord[]> {
+    const db = q ?? (await getDb());
+    const { rows } = await db.query("select * from public.meetings where organization_id = $1 order by scheduled_at", [orgId]);
+    return rows.map((r) => fromRow<MeetingRecord>(r));
   }
 
-  static async createMeeting(data: Omit<MeetingRecord, "ROWID" | "createdAt">): Promise<MeetingRecord> {
-    const meetingId = data.meetingId || `meet_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
-    return catalystClient.insertRow<MeetingRecord>("Meetings", { ...data, meetingId });
+  static async createMeeting(data: Omit<MeetingRecord, "ROWID" | "createdAt">, q?: SqlExecutor): Promise<MeetingRecord> {
+    const db = q ?? (await getDb());
+    const { cols, vals } = toColumns({ ...data, meetingId: data.meetingId || newId("meet") }, MEETING_INSERTABLE);
+    const { rows } = await db.query(insertSql("meetings", cols), vals);
+    return fromRow<MeetingRecord>(rows[0]);
   }
 }

@@ -34,7 +34,6 @@
     "new:module": "node backend/scripts/create-backend-module.js"
   },
   "dependencies": {
-    "@supabase/supabase-js": "^2.119.2",
     "bcryptjs": "^2.4.3",
     "clsx": "^2.1.1",
     "cors": "^2.8.6",
@@ -53,7 +52,6 @@
     "react-dom": "^19.3.1",
     "recharts": "^2.15.0",
     "tailwind-merge": "^2.5.5",
-    "zcatalyst-sdk-node": "^3.4.0",
     "zod": "^3.24.1"
   },
   "devDependencies": {

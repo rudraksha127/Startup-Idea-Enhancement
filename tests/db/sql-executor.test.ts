@@ -115,7 +115,7 @@ describe("PGlite executor", () => {
     const second = await fresh(dir);
     const rows = (await second.query<{ name: string }>("select name from public.organizations where org_id = 'persist'")).rows;
     expect(rows).toEqual([{ name: "P" }]);
-  });
+  }, 30_000); // two cold PGlite boots on disk; slow when the whole suite runs in parallel
 });
 
 describe("row helpers", () => {

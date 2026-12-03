@@ -2,7 +2,7 @@ import { LeadsRepository } from "../../repositories/leads.repository.js";
 import { ClientsRepository } from "../../repositories/clients.repository.js";
 import { ProjectsRepository } from "../../repositories/projects.repository.js";
 import { CreateLeadInput } from "../../validators/lead.validator.js";
-import { LeadRecord } from "../../infrastructure/persistence/zoho-catalyst/catalyst.types.js";
+import { LeadRecord } from "../../infrastructure/persistence/records.js";
 import { runBackendWebsiteAudit } from "./website-audit-engine.js";
 
 export interface GetLeadsQuery {

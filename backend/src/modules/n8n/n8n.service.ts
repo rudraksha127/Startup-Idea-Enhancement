@@ -1,5 +1,5 @@
 import { LeadsRepository } from "../../repositories/leads.repository.js";
-import { LeadRecord } from "../../infrastructure/persistence/zoho-catalyst/catalyst.types.js";
+import { LeadRecord } from "../../infrastructure/persistence/records.js";
 import { signTimestamped } from "../../common/webhook-signature.js";
 
 export interface N8nAuditPayload {

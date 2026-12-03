@@ -1,6 +1,6 @@
 import { CampaignUpdateSchema } from "../../validators/update-schemas.js";
 import { CampaignsRepository } from "../../repositories/campaigns.repository.js";
-import { CampaignRecord } from "../../infrastructure/persistence/zoho-catalyst/catalyst.types.js";
+import { CampaignRecord } from "../../infrastructure/persistence/records.js";
 
 export class CampaignsService {
   static async getCampaigns(orgId: string): Promise<CampaignRecord[]> {

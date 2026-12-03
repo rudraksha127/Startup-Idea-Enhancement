@@ -1,7 +1,7 @@
 import { getDb } from "../infrastructure/persistence/sql/database.js";
 import type { SqlExecutor } from "../infrastructure/persistence/sql/executor.js";
 import { fromRow, insertSql, newId, setClause, toColumns } from "../infrastructure/persistence/sql/rows.js";
-import { UserRecord } from "../infrastructure/persistence/zoho-catalyst/catalyst.types.js";
+import { UserRecord } from "../infrastructure/persistence/records.js";
 
 const INSERTABLE = ["userId", "organizationId", "name", "email", "passwordHash", "role"] as const;
 // Identity and tenant (userId, organizationId) can never change through an update.

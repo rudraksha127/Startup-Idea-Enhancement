@@ -1,4 +1,4 @@
-import { catalystClient } from "../../infrastructure/persistence/zoho-catalyst/catalyst.client.js";
+import { getDb } from "../../infrastructure/persistence/sql/database.js";
 
 export interface IntegrationTestResult {
   provider: string;
@@ -18,31 +18,27 @@ export class IntegrationsService {
   static async testAllIntegrations(): Promise<IntegrationTestResult[]> {
     const results: IntegrationTestResult[] = [];
 
-    // 1. Zoho Catalyst CloudScale Data Store
+    // 1. Database: a real round trip, not a claim.
     const dbStart = Date.now();
     try {
-      const isLive = catalystClient.isLive();
-      // Perform a ping / query check
-      const tables = ["Organizations", "Users", "Leads", "Invoices"];
+      const db = await getDb();
+      await db.query("select 1");
       results.push({
-        provider: "Zoho Catalyst CloudScale",
+        provider: "Supabase Postgres",
         category: "Database",
         configured: true,
         status: "CONNECTED",
         latencyMs: Date.now() - dbStart,
-        message: isLive
-          ? "Zoho Catalyst CloudScale live AppSail SDK connected with active ZCQL engine"
-          : "Zoho Catalyst CloudScale local deterministic datastore ready (18 tables verified)",
-        scopes: ["ZCQL", "DataStore", "AppSail"],
+        message: db.kind === "pg" ? "Postgres responded to select 1" : "Local PGlite database responded to select 1 (not Supabase)",
         lastTestedAt: new Date().toISOString(),
       });
     } catch (err: any) {
       results.push({
-        provider: "Zoho Catalyst CloudScale",
+        provider: "Supabase Postgres",
         category: "Database",
-        configured: true,
+        configured: Boolean(process.env.DATABASE_URL),
         status: "FAILED",
-        message: `Catalyst datastore error: ${err.message}`,
+        message: `Database check failed: ${err?.name ?? "error"}`,
         lastTestedAt: new Date().toISOString(),
       });
     }
@@ -204,7 +200,6 @@ export class IntegrationsService {
         traiOptOutHonored: true,
         noGoogleMapsScraping: true,
         defaultDryRun: true,
-        zohoCatalystCloudScale: true,
       },
       inspectedAt: new Date().toISOString(),
     };
