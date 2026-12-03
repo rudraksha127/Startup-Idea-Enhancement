@@ -25,17 +25,22 @@ The plan is in [IMPLEMENTATION_ROADMAP.md](IMPLEMENTATION_ROADMAP.md).
 ## Increment status
 | Increment | Status | Evidence |
 |---|---|---|
-| 0 — foundation commit and state docs | IN PROGRESS | `9dec964` (schema, config, 15 tests) |
-| 1 — critical security fixes | PENDING | — |
+| 0 — foundation commit and state docs | DONE | `9dec964` (schema, config, 15 tests), `de92cd9` (docs) |
+| 1 — critical security fixes | DONE (S1–S9) | `a26b435` S1, `7e0d374` S2, `24f3788` S3/S4, `6a77661` S5/S6, `9e54de0` S7, `7906123` S8, `4c71381` S9 — see [SECURITY_ASSESSMENT.md](SECURITY_ASSESSMENT.md) |
 | 2 — real persistence | PENDING | — |
 | 3 — one API path from the UI | PENDING | — |
 | 4 — discover → convert slice | PENDING | — |
 
 ## Last verified test run
-3 Dec 2026, on `9dec964`:
+3 Dec 2026, on `4c71381`:
 - `npm run typecheck:all` → exit 0
 - `npx eslint frontend/src` → exit 0
-- `npx vitest run` → **22 files, 107/107 passed**
+- `npx vitest run` → **27 files, 190/190 passed**
+
+Known leftovers from Increment 1 (tracked, not forgotten):
+- Playwright specs in `tests/browser` and `tests/e2e` still log in with the removed demo account; they are not run in CI. Fixed in Increment 9.
+- Mongo seed files still contain a demo password; deleted with Mongo in Increment 3.
+- The Stripe event idempotency set and the credit lock are in-process only; both move to Postgres in Increment 2 (S10).
 
 ## Blocked (needs the founder)
 - **Supabase project and connection string** in the local `.env`. This is needed to verify against real Supabase. Until then, persistence is verified on PGlite only.
@@ -43,7 +48,7 @@ The plan is in [IMPLEMENTATION_ROADMAP.md](IMPLEMENTATION_ROADMAP.md).
 - **Where Express is hosted** (today: Catalyst AppSail via `catalyst.json`). Nothing is deployed without approval.
 
 ## Next concrete action
-Increment 1, item 1: the Stripe webhook raw-body signature bypass (`backend/src/modules/billing/billing.controller.ts:45`, `billing.service.ts:166`).
+Increment 2: add `pg` + a `SqlExecutor` (PGlite in tests, `DATABASE_URL` in real runs), then move the repositories onto SQL one at a time with a conformance test each, starting with organizations, users and leads.
 
 ## Do not
 - Commit `apps/`: it is untracked build leftovers. The real lead-engine source is on branch `claude/agency-os-evaluation-7ea4c8`.
