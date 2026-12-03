@@ -4,6 +4,16 @@
 **Security Model:** Row Level Security (RLS) on all tables  
 **Status:** PROPOSED (Pending Gate 5 Approval)  
 
+> **Implemented schema (3 Dec 2026, ADR-007):** the schema that is actually built is `supabase/migrations/20261203000001_platform_schema.sql`.
+> - It has 18 tables that mirror the existing Express repository records. They are not the `PROSPECTS` model below.
+> - RLS is enabled on every table with no policies, so only the API's service role can access data.
+> - Composite foreign keys keep each lead's notes and audits inside the same tenant.
+> - Status values are enforced with CHECK constraints.
+> - `audit_logs` is append-only.
+> - These guarantees are verified by `tests/db/platform-schema.test.ts`, which runs on PGlite.
+>
+> The design below is the longer-term target. Changes towards it go in new migrations.
+
 ---
 
 ## 1. Entity Relationship Diagram (ERD)
