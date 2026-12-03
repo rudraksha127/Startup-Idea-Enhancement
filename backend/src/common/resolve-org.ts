@@ -1,31 +1,17 @@
 import { Request } from "express";
-import { OrganizationsRepository } from "../repositories/organizations.repository.js";
-
-const DEFAULT_ORG_ID = "org-apex-001";
+import { HttpError } from "./http-error.js";
 
 /**
- * Resolves the active organization ID from request user auth or default organization.
+ * Returns the authenticated user's organization. There is deliberately no fallback: an
+ * unauthenticated request used to be silently attached to an auto-created demo org
+ * (SECURITY_ASSESSMENT S3), which let anonymous callers write into a shared tenant.
  */
 export async function resolveOrgId(req: Request): Promise<string> {
-  if (req.user?.organizationId) {
-    return req.user.organizationId;
+  const orgId = req.user?.organizationId;
+  if (!orgId) {
+    throw new HttpError(401, "Unauthorized: no organization in session", "ORG_REQUIRED");
   }
-  try {
-    const defaultOrg = await OrganizationsRepository.findBySlug("agencyos-demo");
-    if (!defaultOrg) {
-      const created = await OrganizationsRepository.create({
-        orgId: DEFAULT_ORG_ID,
-        name: "Apex Digital Labs",
-        slug: "agencyos-demo",
-        plan: "Enterprise",
-        credits: 500,
-      });
-      return created.orgId;
-    }
-    return defaultOrg.orgId || DEFAULT_ORG_ID;
-  } catch {
-    return DEFAULT_ORG_ID;
-  }
+  return orgId;
 }
 
 /**

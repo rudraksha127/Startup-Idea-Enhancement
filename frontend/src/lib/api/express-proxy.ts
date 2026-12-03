@@ -32,7 +32,7 @@ export interface ProxyOptions {
   timeoutMs?: number;
 }
 
-const FORWARDED_HEADERS = ["authorization", "content-type", "stripe-signature", "x-n8n-signature", "x-n8n-timestamp"];
+const FORWARDED_HEADERS = ["authorization", "content-type", "stripe-signature", "x-n8n-signature", "x-n8n-secret"];
 
 export async function proxyToExpress(req: NextRequest, options: ProxyOptions): Promise<NextResponse> {
   let base: string;

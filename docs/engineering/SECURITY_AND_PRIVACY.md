@@ -29,7 +29,7 @@ Control: No automated cold emailing or WhatsApp sequences; B2B direct networking
 1. **Zero Credentials in Code:** No production secrets, service role keys, or database passwords may ever be committed to Git. Pre-commit hooks actively scan for token patterns.
 2. **Environment Variable Taxonomy:**
    - `NEXT_PUBLIC_*`: Safe for browser exposure (e.g., Supabase Project URL, Supabase Anon Key).
-   - Server-Only: Protected environment variables available only to Route Handlers and Edge Functions (`SUPABASE_SERVICE_ROLE_KEY`, `N8N_WEBHOOK_HMAC_SECRET`, `GOOGLE_PAGESPEED_API_KEY`).
+   - Server-Only: Protected environment variables available only to Route Handlers and Edge Functions (`SUPABASE_SERVICE_ROLE_KEY`, `N8N_WEBHOOK_SECRET`, `GOOGLE_PAGESPEED_API_KEY`).
 3. **Template Synchronization:** All required variables must be documented in `.env.example` with sanitized placeholder descriptions.
 
 ---

@@ -12,6 +12,6 @@ This document catalogs every environment variable used by the application, its s
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Public (Browser) | Yes | Supabase public anon key for browser authentication. |
 | `SUPABASE_SERVICE_ROLE_KEY` | **Secret (Server Only)** | Yes | Elevated key for backend operations bypassing RLS (kept strictly server-side). |
 | `N8N_WEBHOOK_URL` | Private (Server Only) | Yes | Ingest endpoint URL for asynchronous n8n audit workflows. |
-| `N8N_WEBHOOK_HMAC_SECRET` | **Secret (Server Only)** | Yes | Cryptographic secret used to sign/verify webhook callbacks from n8n. |
+| `N8N_WEBHOOK_SECRET` | **Secret (Server Only)** | Yes | Cryptographic secret used to sign/verify webhook callbacks from n8n. |
 | `GOOGLE_PAGESPEED_API_KEY` | **Secret (Server Only)** | Optional | API key for PageSpeed Insights (falls back to local mock fixtures if absent). |
 | `NODE_ENV` | Environment | Yes | Runtime environment: `development`, `test`, or `production`. |

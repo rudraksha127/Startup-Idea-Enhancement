@@ -1,34 +1,19 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireApiAuth } from "@/lib/auth/jwt";
+import { proxyToExpress } from "@/lib/api/express-proxy";
 
+/**
+ * Triggers a whitelisted n8n workflow through Express (which signs and reports the dispatch
+ * honestly). Body: `{ workflow: string, payload?: object }`.
+ */
 export async function POST(req: NextRequest) {
-  const auth = await requireApiAuth(req);
-  if (auth.error) return auth.error;
-
-  try {
-    const body = await req.json();
-    const { workflow = "website-audit", payload = {} } = body;
-
-    const n8nWebhookUrl = process.env.N8N_WEBHOOK_URL;
-    const isConfigured = Boolean(n8nWebhookUrl && n8nWebhookUrl.startsWith("http"));
-    const executionId = "exec_n8n_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-
-    return NextResponse.json({
-      success: true,
-      workflow,
-      executionId,
-      status: isConfigured ? "DISPATCHED" : "SANDBOX_MOCK_DISPATCHED",
-      targetUrl: isConfigured ? n8nWebhookUrl : "http://localhost:5678/webhook/" + workflow,
-      message: isConfigured
-        ? `Successfully triggered n8n workflow "${workflow}" at remote instance`
-        : `Simulated trigger for n8n workflow "${workflow}". Set N8N_WEBHOOK_URL for live instance.`,
-      dispatchedAt: new Date().toISOString(),
-    });
-  } catch (error: any) {
-    return NextResponse.json(
-      { error: "Failed to trigger n8n workflow", details: error.message },
-      { status: 500 }
-    );
+  const body = await req.json().catch(() => null);
+  const workflow = typeof body?.workflow === "string" ? body.workflow : "";
+  if (!/^[a-z0-9-]{1,64}$/.test(workflow)) {
+    return NextResponse.json({ error: "Unknown workflow" }, { status: 400 });
   }
+  return proxyToExpress(req, {
+    path: `/n8n/trigger/${workflow}`,
+    rawBody: JSON.stringify(body?.payload ?? {}),
+    headers: { "content-type": "application/json" },
+  });
 }
-

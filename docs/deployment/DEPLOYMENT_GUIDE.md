@@ -147,7 +147,7 @@ The n8n workflow engine coordinates asynchronous website audits, places discover
 2. Import workflow definitions from `workflows/n8n/research/local-business-discovery.json`.
 3. Configure webhook endpoint to dispatch qualified leads to:
    `POST https://api-agencyos.catalyst.zoho.com/api/v1/leads`
-   Authenticated with header: `X-Webhook-Secret: <N8N_WEBHOOK_HMAC_SECRET>`.
+   Authenticated with header: `X-Webhook-Secret: <N8N_WEBHOOK_SECRET>`.
 
 ---
 

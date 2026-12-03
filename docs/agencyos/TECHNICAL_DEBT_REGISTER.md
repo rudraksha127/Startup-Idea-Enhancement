@@ -13,5 +13,5 @@ Security items are tracked separately in [SECURITY_ASSESSMENT.md](SECURITY_ASSES
 | T7 | A built bundle `backend/app.js` is committed | repo root `backend/app.js` | Stale code, and noisy diffs | Inc 9 | OPEN |
 | T8 | Docs are stale. They claim Next 15, Express 4, a 50/50 test run, and "everything complete" | `docs/execution/CURRENT_STATUS.md`, `docs/planning/BACKLOG.md` | Planning starts from false premises | Superseded by `docs/agencyos/*` | OPEN |
 | T9 | Playwright isn't in CI, and `tests/e2e` is never run (`testDir` points at `./browser`) | `tests/playwright.config.ts`, `ci.yml` | User journeys are never verified | Inc 9 | OPEN |
-| T10 | The env var name in the docs (`N8N_WEBHOOK_HMAC_SECRET`) doesn't match the one in code (`N8N_WEBHOOK_SECRET`), and the variable is missing from every example file | docs/operations, n8n.controller.ts | The secret gets misconfigured | Inc 1.3 | OPEN |
+| T10 | The docs named the n8n secret `N8N_WEBHOOK_HMAC_SECRET`, the code uses `N8N_WEBHOOK_SECRET`, and no example file listed it | docs/operations, n8n.controller.ts | The secret gets misconfigured | Inc 1.3: docs renamed, added to `backend/.env.example` | FIXED |
 | T11 | Leads are filtered in memory over as many as 10,000 rows | `leads.service.ts:27` | Slow, and the results are wrong once that limit is passed | Inc 2 (SQL filters) | OPEN |

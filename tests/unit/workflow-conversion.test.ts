@@ -1,9 +1,10 @@
-import crypto from "crypto";
 import { describe, it, expect, afterEach } from "vitest";
 import request from "supertest";
 import jwt from "jsonwebtoken";
 import { app } from "../../backend/src/app.js";
 import { ENV } from "../../backend/src/config/env.js";
+import { signTimestamped } from "../../backend/src/common/webhook-signature.js";
+import { OrganizationsRepository } from "../../backend/src/repositories/organizations.repository.js";
 
 function makeAuthHeader(orgId: string, userId = "user-a") {
   return `Bearer ${jwt.sign(
@@ -87,31 +88,31 @@ describe("Phase 3: Lead -> Client -> Project -> Billing Conversion & n8n HMAC", 
     expect(invoiceRes.body.invoice.amount).toBe(45000);
   });
 
-  it("enforces HMAC-SHA256 verification on Express n8n webhooks when N8N_WEBHOOK_SECRET is set", async () => {
+  it("enforces timestamped HMAC-SHA256 verification over the raw body on Express n8n webhooks", async () => {
     const secret = "super_secret_n8n_hmac_key_2026";
     process.env.N8N_WEBHOOK_SECRET = secret;
-    const payload = { leadId: "lead-hmac-1", performanceScore: 61, seoScore: 74 };
+    const orgId = `org_hmac_${Date.now()}`;
+    await OrganizationsRepository.create({ orgId, name: orgId, slug: orgId, plan: "free", credits: 1 });
+    const raw = JSON.stringify({ organizationId: orgId, leadId: "lead-hmac-1", performanceScore: 61, seoScore: 74 });
 
     const unauthorized = await request(app)
       .post("/api/v1/n8n/webhook/lead-audit")
-      .send(payload);
+      .set("content-type", "application/json")
+      .send(raw);
     expect(unauthorized.status).toBe(401);
 
     const invalidSig = await request(app)
       .post("/api/v1/n8n/webhook/lead-audit")
+      .set("content-type", "application/json")
       .set("x-n8n-signature", "sha256=deadbeef")
-      .send(payload);
+      .send(raw);
     expect(invalidSig.status).toBe(401);
-
-    const validHmac = crypto
-      .createHmac("sha256", secret)
-      .update(JSON.stringify(payload), "utf8")
-      .digest("hex");
 
     const authorized = await request(app)
       .post("/api/v1/n8n/webhook/lead-audit")
-      .set("x-n8n-signature", `sha256=${validHmac}`)
-      .send(payload);
+      .set("content-type", "application/json")
+      .set("x-n8n-signature", signTimestamped(raw, secret))
+      .send(raw);
 
     expect(authorized.status).toBe(200);
     expect(authorized.body.success).toBe(true);

@@ -18,6 +18,8 @@ app.use(securityHeaders);
 export const RAW_BODY_WEBHOOK_PATHS = [
   "/api/v1/billing/webhook",
   "/api/billing/webhook",
+  "/api/v1/n8n/webhook",
+  "/api/n8n/webhook",
 ];
 app.use(RAW_BODY_WEBHOOK_PATHS, express.raw({ type: () => true, limit: "1mb" }));
 
