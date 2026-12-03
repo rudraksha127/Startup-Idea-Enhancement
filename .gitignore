@@ -63,3 +63,6 @@ yarn-error.log*
 .DS_Store
 Thumbs.db
 *.tsbuildinfo
+
+# Local PGlite databases (DATABASE_URL=pglite:./.data/...)
+.data/
