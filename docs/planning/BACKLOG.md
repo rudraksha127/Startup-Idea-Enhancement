@@ -1,5 +1,7 @@
 # Prioritized Implementation Backlog — Autonomous Agency OS
 
+> **SUPERSEDED (3 Dec 2026):** the "COMPLETED" statuses below were not verified against the code. The current plan is [docs/agencyos/IMPLEMENTATION_ROADMAP.md](../agencyos/IMPLEMENTATION_ROADMAP.md), and progress is tracked in [AGENT_STATE.md](../agencyos/AGENT_STATE.md).
+
 **Backlog Status:** ACTIVE (Production Verification Complete)  
 **Total Tasks Defined:** 24  
 **Prioritization Tiers:** P0 (Release Blocker), P1 (High Value), P2 (Planned Enhancement), P3 (Optional)  

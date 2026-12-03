@@ -5,6 +5,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ---
 
+## [Unreleased] — branch `claude/platform-baseline`
+### Added
+- Supabase Postgres schema (18 tables, RLS lock-down, tenant-consistent foreign keys, status checks, append-only audit log), tested on PGlite (ADR-007).
+- `docs/agencyos/`: a verified system baseline, feature matrix, security assessment, debt register, roadmap and recoverable engineering state.
+### Changed
+- `docs/execution/CURRENT_STATUS.md` and `docs/planning/BACKLOG.md` are marked superseded.
+
 ## [0.2.0] — 2026-10-18
 ### Added
 - Comprehensive Multidisciplinary Industry Expert Council Review (Executive, Engineering, Security, Legal, Financial, Red Team pre-mortem).

@@ -1,0 +1,17 @@
+# AgencyOS — Technical Debt Register
+
+Security items are tracked separately in [SECURITY_ASSESSMENT.md](SECURITY_ASSESSMENT.md).
+
+| ID | Debt | Evidence | Consequence | Resolution | Status |
+|---|---|---|---|---|---|
+| T1 | Three disconnected stores: the in-memory Catalyst adapter, MongoDB, and the `DEFAULT_*` fixtures | `catalyst.client.ts`, 35 Next routes calling `connectToDatabase` | Data is lost on restart, and different screens show different "truths" | Inc 2 + 3 | OPEN |
+| T2 | Domain logic is duplicated in Next: Mongo CRUD, a second audit engine, a second LLM gateway | `frontend/src/app/api/**`, `frontend/src/lib/audit`, `frontend/src/lib/ai` | Bugs have to be fixed twice, and the two copies drift apart | Inc 3 | OPEN |
+| T3 | The lead status/stage vocabulary differs across layers | `catalyst.types.ts:41` vs `lead.validator.ts:23` vs UI | Statuses and IDs show as undefined when the data comes from Express | Inc 4 | OPEN |
+| T4 | Mock chart arrays are shown as if they were real analytics | `analytics/page.tsx:51-236`, `billing/page.tsx:37-92` | Decisions get made on fake numbers | Inc 3 / 7 | OPEN |
+| T5 | Placeholder client IDs are invented on the server (`cli_${Date.now()}`) | `projects.service.ts:17`, `billing.service.ts:12,49`, `templates.service.ts:74` | Orphan projects and invoices; the client foreign keys can't be enforced | Inc 2 / 6 | OPEN |
+| T6 | 9 of the 13 agent definitions return canned output; the LLM gateway is dead code | `definitions/index.ts`, `llm-gateway.ts` | The "AI organisation" only shows activity; it does no real work | Inc 8 | OPEN |
+| T7 | A built bundle `backend/app.js` is committed | repo root `backend/app.js` | Stale code, and noisy diffs | Inc 9 | OPEN |
+| T8 | Docs are stale. They claim Next 15, Express 4, a 50/50 test run, and "everything complete" | `docs/execution/CURRENT_STATUS.md`, `docs/planning/BACKLOG.md` | Planning starts from false premises | Superseded by `docs/agencyos/*` | OPEN |
+| T9 | Playwright isn't in CI, and `tests/e2e` is never run (`testDir` points at `./browser`) | `tests/playwright.config.ts`, `ci.yml` | User journeys are never verified | Inc 9 | OPEN |
+| T10 | The env var name in the docs (`N8N_WEBHOOK_HMAC_SECRET`) doesn't match the one in code (`N8N_WEBHOOK_SECRET`), and the variable is missing from every example file | docs/operations, n8n.controller.ts | The secret gets misconfigured | Inc 1.3 | OPEN |
+| T11 | Leads are filtered in memory over as many as 10,000 rows | `leads.service.ts:27` | Slow, and the results are wrong once that limit is passed | Inc 2 (SQL filters) | OPEN |

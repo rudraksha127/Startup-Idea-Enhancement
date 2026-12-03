@@ -1,5 +1,7 @@
 # Current Project Status — Autonomous Agency OS
 
+> **SUPERSEDED (3 Dec 2026):** this document is stale. It says Next 15, Express 4, MongoDB and "complete", but the code was on Next 16 and Express 5 with in-memory persistence. The verified state now lives in [docs/agencyos/AGENT_STATE.md](../agencyos/AGENT_STATE.md) and [FEATURE_COMPLETENESS_MATRIX.md](../agencyos/FEATURE_COMPLETENESS_MATRIX.md).
+
 **Date:** 30 October 2026  
 **Active Phase:** Phase 13 — Modular Folder Structure & Deployment Separation (Frontend, Backend, Database, Docs Consolidated)  
 **Application Architecture:** Next.js 15 App Router + Express 4.21 Backend (`backend/`) + MongoDB (Mongoose) + Monorepo Packages (`@agencyos/*`) + next-themes  
