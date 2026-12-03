@@ -41,9 +41,11 @@ export class AgentsController {
   };
 
   static approveRun = async (req: Request, res: Response) => {
+    const orgId = await resolveOrgId(req);
     const runId = extractId(req.params.runId);
-    const approverId = (req as any).user?.userId || "founder";
-    const result = await AgentsService.approveRun(runId, approverId);
+    const approverId = (req as any).user?.userId;
+    if (!approverId) return res.status(401).json({ error: "Unauthorized" });
+    const result = await AgentsService.approveRun(runId, orgId, approverId);
     return res.status(200).json({ success: true, ...result });
   };
 

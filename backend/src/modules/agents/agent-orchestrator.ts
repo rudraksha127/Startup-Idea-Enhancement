@@ -1,7 +1,9 @@
 import { CANONICAL_AGENTS, getCanonicalAgent, AgentDefinition } from "./definitions/index.js";
 import { AgentsRepository } from "../../repositories/agents.repository.js";
 import { OrganizationsRepository } from "../../repositories/organizations.repository.js";
+import { AuditLogsRepository } from "../../repositories/audit-logs.repository.js";
 import { estimateTokens } from "./llm-gateway.js";
+import { HttpError } from "../../common/http-error.js";
 
 export type AgentExecutionStatus =
   | "CREATED"
@@ -260,20 +262,93 @@ export class AgentOrchestrator {
   }
 
   /**
-   * Approves a paused execution waiting in AWAITING_APPROVAL state.
+   * Approves a paused (AWAITING_APPROVAL / stored as PAUSED) run and executes it exactly once.
+   *
+   * - The run must exist in the caller's organization (404 otherwise).
+   * - PAUSED → RUNNING is a compare-and-set; a second or concurrent approval gets 409 and
+   *   never executes the agent again.
+   * - The stored, already-validated input is re-parsed against the agent's schema.
+   * - The approver is written to the append-only audit log and into the run output.
+   * - Credit was reserved when the run was dispatched, so approval does not charge again.
    */
-  static async approveRun(runId: string, approverId: string): Promise<ExecutionResult> {
+  static async approveRun(runId: string, orgId: string, approverId: string): Promise<ExecutionResult> {
+    const startTime = Date.now();
+    const logs: IAgentExecutionLog[] = [];
+    const addLog = (level: IAgentExecutionLog["level"], message: string, metadata?: Record<string, unknown>) => {
+      logs.push({ timestamp: new Date(), level, message, metadata });
+    };
+
+    const run = await AgentsRepository.findExecution(runId, orgId);
+    if (!run) throw new HttpError(404, "Run not found", "RUN_NOT_FOUND");
+    if (run.status !== "PAUSED") {
+      throw new HttpError(409, `Run is ${run.status}, not awaiting approval`, "RUN_NOT_AWAITING_APPROVAL");
+    }
+
+    const agentDef = this.getAgentDefinition(run.agentId);
+    if (!agentDef) throw new HttpError(409, `Agent '${run.agentId}' is no longer registered`, "AGENT_NOT_FOUND");
+
+    let validatedInput: any;
+    try {
+      validatedInput = agentDef.inputSchema.parse(JSON.parse(run.inputJson || "{}"));
+    } catch (err: any) {
+      await AgentsRepository.transitionExecution(runId, orgId, "PAUSED", "FAILED", {
+        outputJson: JSON.stringify({ error: "Stored input no longer valid", approvedBy: approverId }),
+      });
+      throw new HttpError(422, `Stored run input failed validation: ${err.message}`, "VALIDATION_FAILED");
+    }
+
+    // Claim the run. Only one caller can win this transition.
+    const claimed = await AgentsRepository.transitionExecution(runId, orgId, "PAUSED", "RUNNING");
+    if (!claimed) throw new HttpError(409, "Run was already approved or decided", "RUN_NOT_AWAITING_APPROVAL");
+
+    await AuditLogsRepository.log({
+      auditId: "",
+      organizationId: orgId,
+      userId: approverId,
+      action: "agent_run.approved",
+      resource: `agent_execution:${runId}`,
+      metadataJson: JSON.stringify({ agentId: agentDef.id }),
+    });
+    addLog("info", `Approved by ${approverId}; executing ${agentDef.name}`);
+
+    let outputResult: any;
+    try {
+      outputResult = await agentDef.execute(validatedInput, {
+        organizationId: orgId,
+        userId: approverId,
+        runId,
+        log: addLog,
+      });
+    } catch (execErr: any) {
+      addLog("error", `Execution failed: ${execErr.message}`);
+      await AgentsRepository.transitionExecution(runId, orgId, "RUNNING", "FAILED", {
+        outputJson: JSON.stringify({ error: execErr.message, approvedBy: approverId }),
+        latencyMs: Date.now() - startTime,
+      });
+      throw execErr;
+    }
+
+    const durationMs = Date.now() - startTime;
+    const tokensUsed = estimateTokens(JSON.stringify(validatedInput) + JSON.stringify(outputResult));
+    const outputPayload = { ...outputResult, approvedBy: approverId };
+    await AgentsRepository.transitionExecution(runId, orgId, "RUNNING", "COMPLETED", {
+      outputJson: JSON.stringify(outputPayload),
+      tokenCount: tokensUsed,
+      latencyMs: durationMs,
+    });
+    addLog("info", "Execution completed successfully");
+
     return {
       runId,
-      agentId: "approved-run",
-      agentName: "Approved Execution",
+      agentId: agentDef.id,
+      agentName: agentDef.name,
       status: "COMPLETED",
-      outputPayload: { approved: true, approvedBy: approverId },
+      outputPayload,
       requiresApproval: false,
-      tokensUsed: 400,
-      durationMs: 250,
-      costEstimatedUsd: 0.0001,
-      logs: [{ timestamp: new Date(), level: "info", message: `Approved by ${approverId}` }],
+      tokensUsed,
+      durationMs,
+      costEstimatedUsd: 0,
+      logs,
     };
   }
 

@@ -23,4 +23,29 @@ export class AgentsRepository {
     }
     return catalystClient.find<AgentExecutionRecord>("AgentExecutions", { organizationId: orgId });
   }
+
+  static async findExecution(executionId: string, orgId: string): Promise<AgentExecutionRecord | null> {
+    return catalystClient.findOne<AgentExecutionRecord>("AgentExecutions", { executionId, organizationId: orgId });
+  }
+
+  /**
+   * Atomically moves an execution from `from` to `to` within one tenant. Returns null when the
+   * run does not exist in that tenant or is no longer in `from` (e.g. already approved).
+   */
+  static async transitionExecution(
+    executionId: string,
+    orgId: string,
+    from: AgentExecutionRecord["status"],
+    to: AgentExecutionRecord["status"],
+    patch: Partial<Pick<AgentExecutionRecord, "outputJson" | "tokenCount" | "latencyMs">> = {}
+  ): Promise<AgentExecutionRecord | null> {
+    return catalystClient.transitionScoped<AgentExecutionRecord>(
+      "AgentExecutions",
+      "executionId",
+      executionId,
+      orgId,
+      { status: from },
+      { ...patch, status: to }
+    );
+  }
 }

@@ -45,8 +45,8 @@ export class AgentsService {
     });
   }
 
-  static async approveRun(runId: string, approverId: string) {
-    return AgentOrchestrator.approveRun(runId, approverId);
+  static async approveRun(runId: string, orgId: string, approverId: string) {
+    return AgentOrchestrator.approveRun(runId, orgId, approverId);
   }
 
   static async getHistory(orgId: string, agentId?: string) {

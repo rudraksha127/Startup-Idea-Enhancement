@@ -242,6 +242,36 @@ export class CatalystClient {
     return this.updateRow<T>(tableName, String(existing.ROWID), safe);
   }
 
+  /**
+   * Tenant-scoped compare-and-set. Applies `data` only if the row in `orgId` currently matches
+   * every field in `expected`; the check and the write happen with no await in between, so two
+   * concurrent callers cannot both win. Returns the updated row, or null if nothing matched.
+   * (Postgres equivalent: UPDATE … WHERE id = $1 AND organization_id = $2 AND status = $3 RETURNING *.)
+   */
+  public transitionScoped<T = any>(
+    tableName: string,
+    idField: string,
+    id: string,
+    orgId: string,
+    expected: Record<string, unknown>,
+    data: Record<string, any>
+  ): T | null {
+    if (!orgId) throw new Error(`[Catalyst] transitionScoped(${tableName}) requires an organizationId`);
+    const table = this.getTableMap(tableName);
+    for (const [rowId, row] of table.entries()) {
+      if (row[idField] !== id || row.organizationId !== orgId) continue;
+      if (!Object.entries(expected).every(([k, v]) => row[k] === v)) return null;
+      const safe = { ...data };
+      delete safe.ROWID;
+      delete safe[idField];
+      delete safe.organizationId;
+      const updated = { ...row, ...safe, ROWID: rowId, updatedAt: new Date().toISOString() };
+      table.set(rowId, updated);
+      return updated as T;
+    }
+    return null;
+  }
+
   /** Tenant-scoped delete. Returns false when no row in that tenant matches. */
   public async deleteScoped(tableName: string, idField: string, id: string, orgId: string): Promise<boolean> {
     if (!orgId) throw new Error(`[Catalyst] deleteScoped(${tableName}) requires an organizationId`);
