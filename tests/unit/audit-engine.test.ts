@@ -110,10 +110,11 @@ describe("Website Audit Engine & SSRF Guard", () => {
     expect(report.signals.hasLocalBusinessSchema).toBe(true);
     expect(report.signals.hasLeadCaptureOrBooking).toBe(true);
 
-    const backendReport = await runBackendWebsiteAudit({
-      website: "https://moderndiner.example.org",
-      reviewCount: 320,
-    });
+    // The backend engine does not use global fetch; it takes an SSRF-guarded single-hop fetcher.
+    const backendReport = await runBackendWebsiteAudit(
+      { website: "https://moderndiner.example.org", reviewCount: 320 },
+      { fetchPage: async () => ({ status: 200, location: null, body: sampleHtml, truncated: false }) }
+    );
     expect(backendReport.dataMode).toBe("live_html");
     expect(backendReport.seoScore).toBe(100);
     expect(backendReport.detectedTech).toContain("Next.js");

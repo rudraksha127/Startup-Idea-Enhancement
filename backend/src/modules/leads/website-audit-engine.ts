@@ -1,3 +1,6 @@
+import net from "node:net";
+import { BlockedAddressError, isNonPublicAddress, safeGet, type SafeFetchResult } from "./safe-fetch.js";
+
 export class UnsafeAuditUrlError extends Error {
   constructor(message: string) {
     super(message);
@@ -19,6 +22,8 @@ export interface BackendAuditOutput {
 
 function isPrivateHost(hostname: string): boolean {
   const host = hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  // IP literals (v4, v6, IPv4-mapped v6, NAT64, 6to4…) use the same policy as resolved DNS answers.
+  if (net.isIP(host)) return isNonPublicAddress(host);
   if (
     !host ||
     host === "localhost" ||
@@ -31,31 +36,6 @@ function isPrivateHost(hostname: string): boolean {
     /^0x[0-9a-f]+$/i.test(host)
   ) {
     return true;
-  }
-  if (host.includes(":")) {
-    return (
-      host === "::1" ||
-      host === "::" ||
-      host.startsWith("fc") ||
-      host.startsWith("fd") ||
-      host.startsWith("fe80")
-    );
-  }
-  const parts = host.split(".");
-  if (parts.length === 4 && parts.every((p) => /^\d{1,3}$/.test(p))) {
-    const [a, b] = parts.map(Number);
-    if (
-      a === 0 ||
-      a === 10 ||
-      a === 127 ||
-      (a === 169 && b === 254) ||
-      (a === 172 && b >= 16 && b <= 31) ||
-      (a === 192 && b === 168) ||
-      (a === 100 && b >= 64 && b <= 127) ||
-      a >= 224
-    ) {
-      return true;
-    }
   }
   return false;
 }
@@ -78,11 +58,20 @@ export function validateAuditUrl(rawUrl: string): URL {
   return parsed;
 }
 
-export async function runBackendWebsiteAudit(params: {
-  website?: string;
-  rating?: number;
-  reviewCount?: number;
-}): Promise<BackendAuditOutput> {
+export interface AuditFetchDeps {
+  /** Single-hop GET. Defaults to the SSRF-guarded `safeGet` (DNS-checked, pinned, body-capped). */
+  fetchPage?: (url: URL) => Promise<SafeFetchResult>;
+}
+
+export async function runBackendWebsiteAudit(
+  params: {
+    website?: string;
+    rating?: number;
+    reviewCount?: number;
+  },
+  deps: AuditFetchDeps = {}
+): Promise<BackendAuditOutput> {
+  const fetchPage = deps.fetchPage ?? ((url: URL) => safeGet(url, { timeoutMs: 7000, maxBytes: 512 * 1024 }));
   const rawUrl = (params.website || "").trim();
   if (!rawUrl) {
     return {
@@ -107,35 +96,29 @@ export async function runBackendWebsiteAudit(params: {
   let targetUrl = validateAuditUrl(rawUrl);
   const start = Date.now();
   try {
-    let res: Response | null = null;
+    let res: SafeFetchResult | null = null;
     for (let hop = 0; hop <= 3; hop++) {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 7000);
       try {
-        res = await fetch(targetUrl.toString(), {
-          method: "GET",
-          redirect: "manual",
-          signal: controller.signal,
-          headers: { "User-Agent": "AgencyOS-AuditBot/1.0" },
-        });
-      } finally {
-        clearTimeout(timer);
+        res = await fetchPage(targetUrl);
+      } catch (err) {
+        if (err instanceof BlockedAddressError) throw new UnsafeAuditUrlError(err.message);
+        throw err;
       }
       if (res.status >= 300 && res.status < 400) {
-        const location = res.headers.get("location");
-        if (!location) break;
-        targetUrl = validateAuditUrl(new URL(location, targetUrl).toString());
+        if (!res.location) break;
+        targetUrl = validateAuditUrl(new URL(res.location, targetUrl).toString());
+        if (hop === 3) throw new Error("Too many redirects");
         continue;
       }
       break;
     }
 
-    if (!res || res.status >= 500) {
+    if (!res || res.status >= 500 || (res.status >= 300 && res.status < 400)) {
       throw new Error(`HTTP ${res?.status ?? "unreachable"}`);
     }
 
     const ttfbMs = Date.now() - start;
-    const html = (await res.text()).slice(0, 512 * 1024);
+    const html = res.body;
     const lower = html.toLowerCase();
 
     const hasHttps = targetUrl.protocol === "https:";
