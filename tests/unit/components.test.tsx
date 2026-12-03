@@ -1,16 +1,16 @@
 import { describe, it, expect } from "vitest";
 import { render, screen } from "@testing-library/react";
 import React from "react";
-import { LeadStatusBadge } from "@/features/leads/components/lead-status-badge";
+import { LeadStageBadge } from "@/features/leads/components/lead-stage";
 import { ScoreRing } from "@/features/lead-intelligence/components/score-ring";
 import { MetricCards } from "@/features/dashboard/components/metric-cards";
 import { LiveInteractiveMap } from "@/components/maps/LiveInteractiveMap";
 
 describe("UI Components", () => {
-  it("renders LeadStatusBadge with appropriate status styles", () => {
-    const { container } = render(<LeadStatusBadge status="Contacted" />);
-    expect(screen.getByText("Contacted")).toBeDefined();
-    expect(container.firstChild).toHaveProperty("className");
+  it("renders LeadStageBadge with the stage's style", () => {
+    const { container } = render(<LeadStageBadge stage="Meeting" />);
+    expect(screen.getByText("Meeting")).toBeDefined();
+    expect((container.firstChild as HTMLElement).className).toContain("violet");
   });
 
   it("renders ScoreRing with percentage and label", () => {

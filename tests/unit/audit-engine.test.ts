@@ -120,6 +120,25 @@ describe("Website Audit Engine & SSRF Guard", () => {
     expect(backendReport.detectedTech).toContain("Next.js");
   });
 
+  it("recognises unquoted meta attributes (valid HTML) instead of reporting them missing", async () => {
+    const unquoted =
+      '<!doctype html><html lang=en><head><meta charset=utf-8><meta name=viewport content="width=device-width">' +
+      "<meta name=description content=Dentist><title>X</title></head><body><h1>Hi</h1></body></html>";
+    const quotedMissing = "<html><head><title>X</title><meta name=viewportish content=x></head><body></body></html>";
+    const run = (body: string) =>
+      runBackendWebsiteAudit(
+        { website: "https://clinic.example.org" },
+        { fetchPage: async () => ({ status: 200, location: null, body, truncated: false }) }
+      );
+
+    const ok = await run(unquoted);
+    expect(ok.issues.map((i) => i.title)).not.toContain("Missing Mobile Viewport Meta Tag");
+    expect(ok.seoScore).toBe(80); // title 30 + description 25 + h1 25, no schema
+
+    const missing = await run(quotedMissing);
+    expect(missing.issues.map((i) => i.title)).toContain("Missing Mobile Viewport Meta Tag");
+  });
+
   it("blocks SSRF redirects to internal metadata endpoints", async () => {
     vi.stubGlobal(
       "fetch",

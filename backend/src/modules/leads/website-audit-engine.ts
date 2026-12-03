@@ -122,9 +122,10 @@ export async function runBackendWebsiteAudit(
     const lower = html.toLowerCase();
 
     const hasHttps = targetUrl.protocol === "https:";
-    const hasViewport = /<meta[^>]+name=["']viewport["']/i.test(html);
+    // Attribute values may be unquoted in valid HTML (e.g. example.com: <meta name=viewport ...>).
+    const hasViewport = /<meta[^>]+name\s*=\s*["']?viewport["'\s>\/]/i.test(html);
     const hasTitle = /<title[^>]*>[\s\S]*?<\/title>/i.test(html);
-    const hasDescription = /<meta[^>]+name=["']description["']/i.test(html);
+    const hasDescription = /<meta[^>]+name\s*=\s*["']?description["'\s>\/]/i.test(html);
     const hasH1 = /<h1[\s>]/i.test(html);
     const hasSchema = lower.includes("application/ld+json");
 

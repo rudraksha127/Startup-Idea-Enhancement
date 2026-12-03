@@ -484,27 +484,40 @@ export default function MapExplorerPage() {
 
   const handleAddLead = async (biz: BusinessResult) => {
     if (savedLeadMap[biz.id] || addingLead) return;
+    // Only real Google Places results become leads. Sample/fallback businesses are illustrations;
+    // saving them would put invented phone numbers and ratings into the pipeline.
+    if (biz.source !== "Google Places API (New)") {
+      showToast("Sample businesses can't be saved as leads. Connect the Google Places API to search real businesses.");
+      return;
+    }
     setAddingLead(true);
     try {
+      const city = selectedCity.split(",")[0].trim();
       const res = await fetch("/api/leads", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           businessName: biz.name,
-          category: biz.category || "Restaurant",
-          address: biz.address,
-          location: selectedCity.split(",")[0].trim(),
-          phone: biz.phone || "",
-          website: biz.website || "",
-          rating: biz.rating || 0,
-          reviewCount: biz.reviews || 0,
-          opportunityScore: biz.opportunityScore ? Math.round(biz.opportunityScore * 10) : 0,
-          source: biz.source || "Map Explorer",
-          status: "New",
+          category: biz.category || undefined,
+          address: biz.address || undefined,
+          city: city || undefined,
+          phone: biz.phone || undefined,
+          website: biz.website || undefined,
+          // Places omits rating/review count for some businesses: unknown stays unknown.
+          rating: biz.rating > 0 ? biz.rating : undefined,
+          reviewCount: biz.reviews > 0 ? biz.reviews : undefined,
+          googlePlaceId: biz.id,
+          source: "Google Places",
+          sourceAttribution: `Map Explorer search${searchQuery.trim() ? ` "${searchQuery.trim()}"` : ""} in ${selectedCity}`.slice(0, 500),
         }),
       });
-      const data = await res.json();
-      if (!res.ok || (!data.success && !data.lead)) {
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 409) {
+        setSavedLeadMap((prev) => ({ ...prev, [biz.id]: true }));
+        showToast(data?.error || `"${biz.name}" is already in your leads`);
+        return;
+      }
+      if (!res.ok || !data.lead) {
         showToast(data?.error || `Failed to save "${biz.name}" to Leads`);
         return;
       }

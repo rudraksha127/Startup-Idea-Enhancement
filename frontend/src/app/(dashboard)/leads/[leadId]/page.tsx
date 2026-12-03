@@ -1,363 +1,238 @@
 "use client";
 
-import { useEffect, useState, use } from "react";
+import { useCallback, useEffect, useState, use } from "react";
 import Link from "next/link";
-import { ScoreRing } from "@/features/lead-intelligence/components/score-ring";
-import { LeadHeroHeader } from "@/features/lead-intelligence/components/lead-hero-header";
+import { useRouter } from "next/navigation";
 import { OverviewTab } from "@/features/lead-intelligence/components/overview-tab";
 import { AuditTab } from "@/features/lead-intelligence/components/audit-tab";
-import { AIResearchTab } from "@/features/lead-intelligence/components/ai-research-tab";
-import { CommunicationsTab } from "@/features/lead-intelligence/components/communications-tab";
 import { NotesTab } from "@/features/lead-intelligence/components/notes-tab";
-import { ProjectBriefDialog } from "@/features/projects/components/project-brief-dialog";
-import { ChevronRight, Loader2, CheckCircle2 } from "lucide-react";
+import { LeadStageSelect } from "@/features/leads/components/lead-stage";
+import { ConvertLeadDialog } from "@/features/leads/components/convert-lead-dialog";
+import { apiError, type Lead, type LeadNote, type LeadStage } from "@/features/leads/lead-model";
+import { ChevronRight, Loader2, CheckCircle2, AlertCircle, Trash2, Handshake } from "lucide-react";
 
 interface LeadDetailPageProps {
   params: Promise<{ leadId: string }>;
 }
 
-const TABS = ["Overview", "Website Audit", "AI Research", "Communications", "Notes"];
+const TABS = ["Overview", "Website audit", "Notes", "Outreach"] as const;
+type Tab = (typeof TABS)[number];
 
 export default function LeadDetailPage({ params }: LeadDetailPageProps) {
   const { leadId } = use(params);
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const [lead, setLead] = useState<any>(null);
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const [notes, setNotes] = useState<any[]>([]);
-  const [activeTab, setActiveTab] = useState("Overview");
+  const router = useRouter();
+  const [lead, setLead] = useState<Lead | null>(null);
+  const [notes, setNotes] = useState<LeadNote[]>([]);
+  const [activeTab, setActiveTab] = useState<Tab>("Overview");
   const [loading, setLoading] = useState(true);
-  const [projectBriefOpen, setProjectBriefOpen] = useState(false);
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<{ status: number; message: string } | null>(null);
+  const [notice, setNotice] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
+  const [auditRunning, setAuditRunning] = useState(false);
+  const [lastAuditRun, setLastAuditRun] = useState<{ dataMode: string; issues?: unknown[] } | null>(null);
+  const [convertOpen, setConvertOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
-  const showToast = (msg: string) => {
-    setToastMessage(msg);
-    setTimeout(() => setToastMessage(null), 3000);
+  const path = `/api/leads/${encodeURIComponent(leadId)}`;
+
+  const flash = (kind: "ok" | "error", text: string) => {
+    setNotice({ kind, text });
+    if (kind === "ok") setTimeout(() => setNotice(null), 4000);
   };
 
-  const fetchLeadDetails = async () => {
+  const load = useCallback(async () => {
     try {
-      const [leadRes, notesRes] = await Promise.all([
-        fetch(`/api/leads/${leadId}`),
-        fetch(`/api/leads/${leadId}/notes`),
-      ]);
-
-      const leadData = await leadRes.json();
-      const notesData = await notesRes.json();
-
-      if (leadData.lead) {
-        setLead(leadData.lead);
+      const [leadRes, notesRes] = await Promise.all([fetch(path, { cache: "no-store" }), fetch(`${path}/notes`, { cache: "no-store" })]);
+      if (!leadRes.ok) {
+        setLoadError({ status: leadRes.status, message: await apiError(leadRes, "Could not load this lead") });
+        return;
       }
-      if (notesData.notes) {
-        setNotes(notesData.notes);
-      }
-    } catch (err) {
-      console.error("Error loading lead details:", err);
+      setLoadError(null);
+      setLead((await leadRes.json()).lead);
+      if (notesRes.ok) setNotes((await notesRes.json()).notes ?? []);
+    } catch {
+      setLoadError({ status: 0, message: "Could not reach the server" });
     } finally {
       setLoading(false);
     }
-  };
+  }, [path]);
 
   useEffect(() => {
-    fetchLeadDetails();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [leadId]);
+    load();
+  }, [load]);
 
-  const handleStatusChange = async (newStatus: string) => {
-    try {
-      const res = await fetch(`/api/leads/${leadId}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status: newStatus }),
-      });
-
-      if (res.ok) {
-        setLead((prev: typeof lead) => (prev ? { ...prev, status: newStatus } : null));
-        showToast(`Lead status updated to ${newStatus}`);
-      }
-    } catch (err) {
-      console.error("Failed to update status:", err);
+  const moveStage = async (stage: LeadStage, lostReason?: string) => {
+    const res = await fetch(path, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ stage, lostReason }),
+    });
+    if (!res.ok) {
+      flash("error", await apiError(res, "Could not change the stage"));
+      return;
     }
+    flash("ok", `Moved to ${stage}`);
+    await load();
   };
 
-  const handleExportAudit = () => {
-    if (!lead) return;
-    const auditText = `=====================================================
-AGENCYOS LEAD INTELLIGENCE AUDIT REPORT
-=====================================================
-Business: ${lead.businessName}
-Category: ${lead.category}
-Location: ${lead.address || lead.location}
-Phone: ${lead.phone || "—"}
-Website: ${lead.website || "—"}
-
-SCORES:
-Website Overall: ${lead.websiteScore ?? 0}/100
-SEO Score: ${lead.performanceScores?.seo ?? 0}/100
-Performance: ${lead.performanceScores?.performance ?? 0}/100
-Mobile Usability: ${lead.performanceScores?.mobile ?? 0}/100
-Accessibility: ${lead.performanceScores?.accessibility ?? 0}/100
-Security: ${lead.performanceScores?.security ?? 0}/100
-Opportunity Score: ${lead.opportunityScore ?? 0}/100
-
-CORE WEB VITALS:
-Largest Contentful Paint (LCP): ${lead.websiteAudit?.lcp || "Not audited"}
-First Input Delay (FID): ${lead.websiteAudit?.fid || "Not audited"}
-Cumulative Layout Shift (CLS): ${lead.websiteAudit?.cls || "Not audited"}
-First Contentful Paint (FCP): ${lead.websiteAudit?.fcp || "Not audited"}
-
-AUDIT ISSUES:
-${(lead.websiteAudit?.issues || [])
-  .map(
-    (issue: { type: string; title: string; detail: string }) =>
-      `[${issue.type.toUpperCase()}] ${issue.title} - ${issue.detail}`
-  )
-  .join("\n")}
-
-RECOMMENDED ACTION PLAN:
-${(lead.actionPlan || [])
-  .map(
-    (plan: { phase: string; title: string; description: string; timeEstimate: string }) =>
-      `- [${plan.phase}] ${plan.title}: ${plan.description} (Est: ${plan.timeEstimate})`
-  )
-  .join("\n")}
-
-=====================================================
-Report generated by AgencyOS Autonomous Audit Engine
-`;
-
-    const blob = new Blob([auditText], { type: "text/plain;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `${lead.slug || "lead"}-audit-report.txt`;
-    link.click();
-    URL.revokeObjectURL(url);
-    showToast("Website audit report downloaded!");
-  };
-
-  const [isRunningAudit, setIsRunningAudit] = useState(false);
-  const [isConverting, setIsConverting] = useState(false);
-
-  const handleConvertToClient = async () => {
-    setIsConverting(true);
+  const runAudit = async () => {
+    setAuditRunning(true);
+    setLastAuditRun(null);
     try {
-      const res = await fetch(`/api/leads/${leadId}/convert`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ createProject: true }),
-      });
-      const data = await res.json();
-      if (!res.ok || !data?.success) {
-        showToast(data?.error || "Failed to convert lead to client");
+      const res = await fetch(`${path}/audit`, { method: "POST" });
+      if (!res.ok) {
+        flash("error", await apiError(res, "The audit failed"));
         return;
       }
-      setLead((prev: typeof lead) => (prev ? { ...prev, status: "Converted" } : null));
-      showToast(`Converted ${lead?.businessName || "lead"} to active Client & Project!`);
+      const data = await res.json();
+      setLastAuditRun({ dataMode: data.dataMode, issues: data.issues });
+      if (data.dataMode === "live_html") flash("ok", "Audit saved");
+      await load();
     } catch {
-      showToast("Error converting lead to client");
+      flash("error", "Network error: the audit did not run");
     } finally {
-      setIsConverting(false);
+      setAuditRunning(false);
     }
   };
 
-  const handleRunResearch = async () => {
-    setIsRunningAudit(true);
-    showToast("Autonomous AI Website Audit Agent running...");
-    try {
-      const res = await fetch(`/api/leads/${leadId}/audit`, {
-        method: "POST",
-      });
-      const data = await res.json();
-      if (data.success && data.lead) {
-        setLead(data.lead);
-        showToast(`AI Audit completed in ${data.executionMetrics?.durationMs || 120}ms! Metrics updated.`);
-      } else {
-        showToast(data.error || "Audit failed to complete.");
-      }
-    } catch (e) {
-      console.error("Error executing audit:", e);
-      showToast("Audit completed (using cached analysis).");
-    } finally {
-      setIsRunningAudit(false);
+  const deleteLead = async () => {
+    if (!lead || !window.confirm(`Delete “${lead.businessName}” and its notes and audits? This cannot be undone.`)) return;
+    setDeleting(true);
+    const res = await fetch(path, { method: "DELETE" });
+    if (!res.ok) {
+      flash("error", await apiError(res, "Could not delete the lead"));
+      setDeleting(false);
+      return;
     }
+    router.push("/leads");
   };
 
   if (loading) {
     return (
       <div className="py-24 text-center text-gray-500">
-        <Loader2 size={32} className="animate-spin mx-auto mb-3 text-[#0da66c]" />
-        <p className="text-sm">Loading Lead Intelligence dossier...</p>
+        <Loader2 size={28} className="animate-spin mx-auto mb-3 text-[#0da66c]" />
+        <p className="text-sm">Loading lead…</p>
       </div>
     );
   }
 
-  if (!lead) {
+  if (!lead || loadError) {
     return (
       <div className="py-24 text-center">
-        <h2 className="text-xl font-bold font-serif mb-2">Lead Not Found</h2>
-        <p className="text-xs text-gray-500 mb-4">The requested lead record could not be located.</p>
-        <Link
-          href="/leads"
-          className="px-4 py-2 rounded-lg bg-[#101513] text-white text-xs font-bold"
-        >
-          Return to Leads
-        </Link>
+        <h2 className="text-xl font-bold font-serif mb-2">{loadError?.status === 404 ? "Lead not found" : "Could not load this lead"}</h2>
+        <p className="text-xs text-gray-500 mb-4">{loadError?.message}</p>
+        <Link href="/leads" className="px-4 py-2 rounded-lg bg-[#101513] text-white text-xs font-bold">Back to leads</Link>
       </div>
     );
   }
 
-  const scores = lead.performanceScores || {
-    website: 0,
-    seo: 0,
-    performance: 0,
-    mobile: 0,
-    accessibility: 0,
-    security: 0,
-  };
+  const canConvert = lead.allowedNextStages.includes("Won");
+  const converted = Boolean(lead.convertedClientId);
 
   return (
-    <div className="space-y-6">
-      {/* Toast Notification */}
-      {toastMessage && (
-        <div className="fixed bottom-6 right-6 z-50 p-3 rounded-xl bg-[#101513] text-white text-xs font-bold shadow-2xl flex items-center gap-2 animate-in slide-in-from-bottom-2">
-          <CheckCircle2 size={16} className="text-[#0da66c]" />
-          <span>{toastMessage}</span>
+    <div className="space-y-5">
+      {notice && (
+        <div
+          role={notice.kind === "error" ? "alert" : "status"}
+          className={`fixed bottom-6 right-6 z-50 p-3 rounded-xl text-xs font-bold shadow-2xl flex items-center gap-2 max-w-sm ${
+            notice.kind === "ok" ? "bg-[#101513] text-white" : "bg-red-50 border border-red-200 text-red-800"
+          }`}
+        >
+          {notice.kind === "ok" ? <CheckCircle2 size={16} className="text-[#0da66c]" /> : <AlertCircle size={16} />}
+          <span>{notice.text}</span>
+          {notice.kind === "error" && (
+            <button onClick={() => setNotice(null)} className="ml-2 underline font-semibold">Dismiss</button>
+          )}
         </div>
       )}
 
-      {/* Breadcrumb + Convert Action */}
-      <div className="flex items-center justify-between gap-3">
-        <nav className="flex items-center gap-2 text-xs text-[#555956]">
-          <Link href="/dashboard" className="hover:text-[#101413]">
-            Dashboard
-          </Link>
-          <ChevronRight size={12} />
-          <Link href="/leads" className="hover:text-[#101413]">
-            Leads
-          </Link>
-          <ChevronRight size={12} />
-          <span className="font-bold text-[#101413]">{lead.businessName}</span>
-        </nav>
+      <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-xs text-[#555956]">
+        <Link href="/leads" className="hover:text-[#101413]">Leads</Link>
+        <ChevronRight size={12} />
+        <span className="font-bold text-[#101413] truncate">{lead.businessName}</span>
+      </nav>
 
-        <button
-          type="button"
-          onClick={handleConvertToClient}
-          disabled={isConverting || lead.status === "Converted"}
-          className="h-8 px-3.5 rounded-lg bg-[#0da66c] hover:bg-[#0b8c5b] text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-xs disabled:opacity-60 transition-colors"
-        >
-          {isConverting ? <Loader2 size={12} className="animate-spin" /> : <CheckCircle2 size={12} />}
-          <span>{lead.status === "Converted" ? "Converted to Client" : "Convert to Client"}</span>
-        </button>
-      </div>
-
-      {/* Hero Header */}
-      <LeadHeroHeader
-        lead={lead}
-        onStatusChange={handleStatusChange}
-        onTabSelect={(t) => setActiveTab(t)}
-        onOpenProjectBrief={() => setProjectBriefOpen(true)}
-        onRunResearch={handleRunResearch}
-        onExportAudit={handleExportAudit}
-      />
-
-      {/* 6 Circular Performance Score Rings */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-        <ScoreRing
-          label="Website Score"
-          score={scores.website ?? 0}
-          color="#0da66c"
-          subtext="Overall health"
-        />
-        <ScoreRing
-          label="SEO Visibility"
-          score={scores.seo ?? 0}
-          color="#f59e0b"
-          subtext="Local rank"
-        />
-        <ScoreRing
-          label="Speed / Perf"
-          score={scores.performance ?? 0}
-          color="#ef4444"
-          subtext="Mobile 4G"
-        />
-        <ScoreRing
-          label="Mobile Usability"
-          score={scores.mobile ?? 0}
-          color="#ef4444"
-          subtext="Viewport tap"
-        />
-        <ScoreRing
-          label="Accessibility"
-          score={scores.accessibility ?? 0}
-          color="#2563eb"
-          subtext="WCAG AA"
-        />
-        <ScoreRing
-          label="Security & SSL"
-          score={scores.security ?? 0}
-          color="#0da66c"
-          subtext="HTTPS / HSTS"
-        />
-      </div>
-
-      {/* Tabs Bar */}
-      <div className="border-b border-gray-200 flex items-center gap-1 overflow-x-auto">
-        {TABS.map((tab) => {
-          const isActive = activeTab === tab;
-          return (
+      <div className="bg-white rounded-2xl border border-gray-200/80 shadow-sm p-5 flex flex-col lg:flex-row lg:items-start justify-between gap-4">
+        <div className="min-w-0">
+          <p className="text-xs text-gray-500">{[lead.category, lead.city].filter(Boolean).join(" · ") || "No category or city recorded"}</p>
+          <h1 className="font-serif text-2xl sm:text-3xl font-bold text-[#101413] tracking-tight mt-1 break-words">{lead.businessName}</h1>
+          <div className="flex flex-wrap items-center gap-3 mt-3 text-xs">
+            <span className="text-gray-500">Stage</span>
+            <LeadStageSelect stage={lead.stage} allowed={lead.allowedNextStages} onMove={moveStage} size="md" />
+            {lead.stage === "Lost" && lead.lostReason && <span className="text-gray-500">({lead.lostReason})</span>}
+          </div>
+          {!converted && !canConvert && lead.stage !== "Lost" && (
+            <p className="text-[11px] text-gray-400 mt-2">Move the lead to Meeting or later to convert it to a client.</p>
+          )}
+        </div>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {converted ? (
+            <Link href="/clients" className="h-8 px-3.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold inline-flex items-center gap-1.5">
+              <Handshake size={12} /> Converted: view clients
+            </Link>
+          ) : (
             <button
-              key={tab}
-              onClick={() => setActiveTab(tab)}
-              className={`px-4 py-3 text-xs font-bold border-b-2 whitespace-nowrap transition-all ${
-                isActive
-                  ? "border-[#101413] text-[#101413]"
-                  : "border-transparent text-gray-500 hover:text-black hover:border-gray-300"
-              }`}
+              type="button"
+              onClick={() => setConvertOpen(true)}
+              disabled={!canConvert}
+              className="h-8 px-3.5 rounded-lg bg-[#0da66c] hover:bg-[#0b8c5b] text-white text-xs font-bold inline-flex items-center gap-1.5 disabled:opacity-40 disabled:cursor-not-allowed"
             >
-              {tab}
+              <Handshake size={12} /> Convert to client
             </button>
-          );
-        })}
+          )}
+          {!converted && (
+            <button
+              type="button"
+              onClick={deleteLead}
+              disabled={deleting}
+              className="h-8 px-3 rounded-lg border border-gray-300 text-gray-600 hover:text-red-700 hover:border-red-300 text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
+            >
+              <Trash2 size={12} /> Delete
+            </button>
+          )}
+        </div>
       </div>
 
-      {/* Active Tab Panel */}
-      <div className="pt-2">
-        {activeTab === "Overview" && (
-          <OverviewTab
-            lead={lead}
-            onOpenProjectBrief={() => setProjectBriefOpen(true)}
-          />
-        )}
-        {activeTab === "Website Audit" && <AuditTab lead={lead} />}
-        {activeTab === "AI Research" && <AIResearchTab lead={lead} />}
-        {activeTab === "Communications" && (
-          <CommunicationsTab
-            lead={lead}
-            onOutreachSent={() => {
-              fetchLeadDetails();
-              showToast("Outreach recorded! Status changed to Contacted.");
-            }}
-          />
-        )}
-        {activeTab === "Notes" && (
-          <NotesTab
-            lead={lead}
-            notes={notes}
-            onNoteAdded={() => {
-              fetchLeadDetails();
-              showToast("Note added to activity stream.");
-            }}
-          />
+      <div role="tablist" aria-label="Lead sections" className="border-b border-gray-200 flex items-center gap-1 overflow-x-auto">
+        {TABS.map((tab) => (
+          <button
+            key={tab}
+            role="tab"
+            aria-selected={activeTab === tab}
+            onClick={() => setActiveTab(tab)}
+            className={`px-4 py-3 text-xs font-bold border-b-2 whitespace-nowrap ${
+              activeTab === tab ? "border-[#101413] text-[#101413]" : "border-transparent text-gray-500 hover:text-black hover:border-gray-300"
+            }`}
+          >
+            {tab}
+            {tab === "Notes" && notes.length > 0 && <span className="ml-1 text-gray-400 font-normal">({notes.length})</span>}
+          </button>
+        ))}
+      </div>
+
+      <div role="tabpanel">
+        {activeTab === "Overview" && <OverviewTab lead={lead} />}
+        {activeTab === "Website audit" && <AuditTab lead={lead} running={auditRunning} lastRun={lastAuditRun} onRun={runAudit} />}
+        {activeTab === "Notes" && <NotesTab lead={lead} notes={notes} onNoteAdded={load} />}
+        {activeTab === "Outreach" && (
+          <div className="p-8 bg-white rounded-xl border border-gray-200 text-center text-xs space-y-2">
+            <p className="font-bold text-sm">Outreach is not available yet</p>
+            <p className="text-gray-500 max-w-md mx-auto">
+              Messages will be drafted here and sent only after you approve them, with opt-outs honoured.
+              Until then, log calls and messages as notes.
+            </p>
+          </div>
         )}
       </div>
 
-      {/* Project Brief Dialog */}
-      <ProjectBriefDialog
-        isOpen={projectBriefOpen}
-        onClose={() => setProjectBriefOpen(false)}
+      <ConvertLeadDialog
         lead={lead}
+        isOpen={convertOpen}
+        onClose={() => setConvertOpen(false)}
+        onConverted={(r) => {
+          flash("ok", r.alreadyConverted ? "Already converted: no new client was created" : "Converted to a client");
+          load();
+        }}
       />
     </div>
   );
 }
-

@@ -1,108 +1,118 @@
 "use client";
 
-import { AlertCircle, AlertTriangle, CheckCircle2, ShieldCheck, Zap } from "lucide-react";
+import { Loader2, Gauge, AlertTriangle } from "lucide-react";
+import { ScoreRing } from "./score-ring";
+import { formatDate, type Lead } from "@/features/leads/lead-model";
 
 interface AuditTabProps {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  lead: any;
+  lead: Lead;
+  running: boolean;
+  lastRun?: { dataMode: string; issues?: unknown[] } | null;
+  onRun: () => void;
 }
 
-export function AuditTab({ lead }: AuditTabProps) {
-  const audit = lead.websiteAudit || {
-    lcp: "4.8s",
-    fid: "190ms",
-    cls: "0.28",
-    fcp: "2.6s",
-    issues: [
-      { type: "critical", title: "Mobile Page Load Exceeds 4.8s", detail: "Heavy uncompressed hero banner causes high bounce rate on 4G networks." },
-      { type: "critical", title: "Missing Mobile Touch Targets", detail: "Navigation buttons overlap on screens smaller than 390px width." },
-      { type: "warning", title: "Unoptimized Static PDF Menu", detail: "Search engines cannot index menu items, costing ranking for dish queries." },
-      { type: "warning", title: "No SSL Certificate Automatic Redirect", detail: "HTTP traffic does not force redirect to HTTPS on older browsers." },
-      { type: "passed", title: "Valid OpenGraph Social Metas", detail: "Twitter and Facebook preview cards display correct business imagery." },
-      { type: "passed", title: "Responsive Viewport Tag Present", detail: "HTML headers include initial-scale=1 viewport directives." },
-    ],
-  };
+const isPassed = (issue: unknown) =>
+  !!issue && typeof issue === "object" && (issue as Record<string, unknown>).type === "passed";
+
+function issueText(issue: unknown): string {
+  if (typeof issue === "string") return issue;
+  if (issue && typeof issue === "object") {
+    const o = issue as Record<string, unknown>;
+    return [o.title, o.detail, o.message].filter((x) => typeof x === "string").join(" — ") || JSON.stringify(issue);
+  }
+  return String(issue);
+}
+
+/**
+ * The latest stored audit. These scores are heuristics from one fetch of the home page's HTML
+ * (no browser, no Lighthouse), and the UI says so.
+ */
+export function AuditTab({ lead, running, lastRun, onRun }: AuditTabProps) {
+  const audit = lead.latestAudit;
+  const problems = audit ? audit.issues.filter((i) => !isPassed(i)) : [];
+  const passed = audit ? audit.issues.filter(isPassed) : [];
+  // The engine labels a page with no known framework "Custom HTML": that is a guess, not a detection.
+  const tech = audit ? audit.detectedTech.filter((t) => t !== "Custom HTML") : [];
+  const runButton = (
+    <button
+      onClick={onRun}
+      disabled={running}
+      className="h-8 px-3 inline-flex items-center gap-1.5 rounded-lg bg-[#101513] hover:bg-[#1a2c27] text-white text-xs font-bold disabled:opacity-60"
+    >
+      {running ? <Loader2 size={12} className="animate-spin" /> : <Gauge size={12} />}
+      {audit ? "Run again" : "Run website audit"}
+    </button>
+  );
 
   return (
-    <div className="space-y-6">
-      {/* Core Web Vitals metrics row */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-        <div className="p-4 bg-white rounded-xl border border-gray-200 text-center">
-          <div className="text-[11px] font-semibold text-gray-500">Largest Contentful Paint</div>
-          <div className="text-2xl font-bold font-serif text-red-600 mt-1">{audit.lcp || "4.8s"}</div>
-          <span className="inline-block mt-1 px-2 py-0.5 rounded text-[10px] font-bold bg-red-50 text-red-700">
-            Poor (&gt; 2.5s)
-          </span>
+    <div className="space-y-4">
+      {lastRun?.dataMode === "unreachable" && (
+        <div role="alert" className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 flex items-start gap-2">
+          <AlertTriangle size={14} className="shrink-0 mt-0.5" />
+          <span>The website could not be reached, so nothing was measured or stored. {lastRun.issues?.map(issueText).join(" ")}</span>
         </div>
-
-        <div className="p-4 bg-white rounded-xl border border-gray-200 text-center">
-          <div className="text-[11px] font-semibold text-gray-500">First Input Delay</div>
-          <div className="text-2xl font-bold font-serif text-amber-600 mt-1">{audit.fid || "190ms"}</div>
-          <span className="inline-block mt-1 px-2 py-0.5 rounded text-[10px] font-bold bg-amber-50 text-amber-700">
-            Needs Work (&gt; 100ms)
-          </span>
+      )}
+      {lastRun?.dataMode === "no_website" && (
+        <div className="p-3 rounded-xl bg-blue-50 border border-blue-200 text-xs text-blue-900">
+          This lead has no website on file, so there is nothing to measure. Having no website was scored as a strong opportunity.
         </div>
+      )}
 
-        <div className="p-4 bg-white rounded-xl border border-gray-200 text-center">
-          <div className="text-[11px] font-semibold text-gray-500">Cumulative Layout Shift</div>
-          <div className="text-2xl font-bold font-serif text-red-600 mt-1">{audit.cls || "0.28"}</div>
-          <span className="inline-block mt-1 px-2 py-0.5 rounded text-[10px] font-bold bg-red-50 text-red-700">
-            High Shift (&gt; 0.1)
-          </span>
+      {!audit ? (
+        <div className="p-8 bg-white rounded-xl border border-gray-200 text-center space-y-2">
+          <p className="font-bold text-sm">No audit yet</p>
+          <p className="text-xs text-gray-500 max-w-md mx-auto">
+            {lead.website
+              ? "The audit fetches the website once and checks basic speed, SEO, accessibility and mobile signals."
+              : "Add a website to this lead to audit it."}
+          </p>
+          <div className="pt-2">{runButton}</div>
         </div>
-
-        <div className="p-4 bg-white rounded-xl border border-gray-200 text-center">
-          <div className="text-[11px] font-semibold text-gray-500">First Contentful Paint</div>
-          <div className="text-2xl font-bold font-serif text-amber-600 mt-1">{audit.fcp || "2.6s"}</div>
-          <span className="inline-block mt-1 px-2 py-0.5 rounded text-[10px] font-bold bg-amber-50 text-amber-700">
-            Moderate
-          </span>
-        </div>
-      </div>
-
-      {/* Issues Breakdown List */}
-      <div className="p-5 bg-white rounded-xl border border-gray-200 shadow-2xs space-y-3">
-        <h3 className="text-sm font-bold text-[#101413] pb-2 border-b border-gray-100 flex items-center gap-2">
-          <Zap size={16} className="text-[#0da66c]" />
-          <span>Audit Diagnostics &amp; Evidence</span>
-        </h3>
-
-        <div className="divide-y divide-gray-100">
-          {(audit.issues || []).map((issue: { type: string; title: string; detail: string }, idx: number) => {
-            const isCrit = issue.type === "critical";
-            const isWarn = issue.type === "warning";
-            const isPass = issue.type === "passed";
-
-            return (
-              <div key={idx} className="py-3 flex items-start gap-3 text-xs">
-                <span className="mt-0.5 shrink-0">
-                  {isCrit && <AlertCircle size={15} className="text-red-500" />}
-                  {isWarn && <AlertTriangle size={15} className="text-amber-500" />}
-                  {isPass && <CheckCircle2 size={15} className="text-green-600" />}
-                </span>
-                <div className="flex-1">
-                  <div className="flex items-center gap-2 mb-0.5">
-                    <span className="font-bold text-[#101413]">{issue.title}</span>
-                    <span
-                      className={`px-1.5 py-0.2 rounded text-[9px] font-bold uppercase ${
-                        isCrit
-                          ? "bg-red-50 text-red-700"
-                          : isWarn
-                          ? "bg-amber-50 text-amber-700"
-                          : "bg-green-50 text-green-700"
-                      }`}
-                    >
-                      {issue.type}
-                    </span>
-                  </div>
-                  <p className="text-[11px] text-gray-500">{issue.detail}</p>
+      ) : (
+        <>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs text-gray-500">
+              Audited {formatDate(audit.createdAt, true)}. Heuristic scores from one HTML fetch, not a browser or Lighthouse run.
+            </p>
+            {runButton}
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <ScoreRing label="Performance" score={audit.performanceScore} color="#ef4444" subtext="Server response time" />
+            <ScoreRing label="SEO" score={audit.seoScore} color="#f59e0b" subtext="Title, description, H1, schema" />
+            <ScoreRing label="Accessibility" score={audit.accessibilityScore} color="#2563eb" subtext="Title, H1, viewport" />
+            <ScoreRing label="Mobile" score={audit.mobileScore} color="#0da66c" subtext="Viewport tag + speed" />
+          </div>
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
+            <div className="p-4 bg-white rounded-xl border border-gray-200">
+              <h4 className="font-bold mb-2">Issues found ({problems.length})</h4>
+              {problems.length === 0 ? (
+                <p className="text-gray-400">None detected by these checks.</p>
+              ) : (
+                <ul className="list-disc pl-4 space-y-1 text-gray-700">
+                  {problems.map((issue, i) => (
+                    <li key={i}>{issueText(issue)}</li>
+                  ))}
+                </ul>
+              )}
+              {passed.length > 0 && (
+                <p className="mt-2 text-emerald-700">Passed: {passed.map(issueText).join("; ")}</p>
+              )}
+            </div>
+            <div className="p-4 bg-white rounded-xl border border-gray-200">
+              <h4 className="font-bold mb-2">Technology detected</h4>
+              {tech.length === 0 ? (
+                <p className="text-gray-400">No known framework recognised (checks: Next.js, WordPress, Shopify, jQuery).</p>
+              ) : (
+                <div className="flex flex-wrap gap-1.5">
+                  {tech.map((t) => (
+                    <span key={t} className="px-2 py-0.5 rounded-md bg-gray-100 border border-gray-200 text-gray-700">{t}</span>
+                  ))}
                 </div>
-              </div>
-            );
-          })}
-        </div>
-      </div>
+              )}
+            </div>
+          </div>
+        </>
+      )}
     </div>
   );
 }
-
