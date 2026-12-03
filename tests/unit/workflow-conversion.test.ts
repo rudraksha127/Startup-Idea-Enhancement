@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, it, expect, afterEach } from "vitest";
 import request from "supertest";
 import jwt from "jsonwebtoken";
@@ -30,6 +31,9 @@ describe("Phase 3: Lead -> Client -> Project -> Billing Conversion & n8n HMAC", 
     const orgB = `org_conv_b_${Date.now()}`;
     const authA = makeAuthHeader(orgA, "founder-a");
     const authB = makeAuthHeader(orgB, "founder-b");
+    // Tenants must exist: every lead/client/project row references its organization.
+    await OrganizationsRepository.create({ orgId: orgA, name: "Org A", slug: orgA, plan: "free", credits: 10 });
+    await OrganizationsRepository.create({ orgId: orgB, name: "Org B", slug: orgB, plan: "free", credits: 10 });
 
     // 1. Create Lead in Org A
     const createRes = await request(app)

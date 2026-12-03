@@ -3,7 +3,7 @@
  * S5 + S6: repository writes must be tenant-scoped, and PATCH bodies must not be able to set
  * identity, tenant or derived fields (mass assignment).
  */
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import request from "supertest";
 import jwt from "jsonwebtoken";
 import { app } from "../../backend/src/app.js";
@@ -12,10 +12,17 @@ import { LeadsRepository } from "../../backend/src/repositories/leads.repository
 import { ClientsRepository } from "../../backend/src/repositories/clients.repository.js";
 import { ProjectsRepository } from "../../backend/src/repositories/projects.repository.js";
 import { CampaignsRepository } from "../../backend/src/repositories/campaigns.repository.js";
+import { OrganizationsRepository } from "../../backend/src/repositories/organizations.repository.js";
 
 const stamp = Date.now();
 const ORG_A = `org_scope_a_${stamp}`;
 const ORG_B = `org_scope_b_${stamp}`;
+
+beforeAll(async () => {
+  for (const orgId of [ORG_A, ORG_B]) {
+    await OrganizationsRepository.create({ orgId, name: orgId, slug: orgId, plan: "free", credits: 0 });
+  }
+});
 
 function auth(orgId: string) {
   return `Bearer ${jwt.sign(
