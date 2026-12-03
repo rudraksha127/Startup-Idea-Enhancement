@@ -7,8 +7,8 @@ import { ArrowRight, Lock, Mail, AlertCircle, Loader2 } from "lucide-react";
 
 export default function LoginPage() {
   const router = useRouter();
-  const [email, setEmail] = useState("founder@agencyos.com");
-  const [password, setPassword] = useState("password123");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -81,7 +81,8 @@ export default function LoginPage() {
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   className="w-full pl-9 pr-3 py-2 text-sm rounded-lg border border-gray-300 dark:border-[#2b3833] bg-white dark:bg-[#111715] text-[#101413] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#0d251f] dark:focus:ring-emerald-500 focus:border-transparent"
-                  placeholder="founder@agencyos.com"
+                  placeholder="you@yourstudio.com"
+                  autoComplete="email"
                 />
               </div>
             </div>
@@ -101,6 +102,7 @@ export default function LoginPage() {
                   onChange={(e) => setPassword(e.target.value)}
                   className="w-full pl-9 pr-3 py-2 text-sm rounded-lg border border-gray-300 dark:border-[#2b3833] bg-white dark:bg-[#111715] text-[#101413] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#0d251f] dark:focus:ring-emerald-500 focus:border-transparent"
                   placeholder="••••••••"
+                  autoComplete="current-password"
                 />
               </div>
             </div>
@@ -116,14 +118,6 @@ export default function LoginPage() {
               </button>
             </div>
           </form>
-
-          <div className="mt-6 pt-4 border-t border-gray-100 dark:border-[#22302b]">
-            <div className="p-3 bg-[#f8f6f0] dark:bg-[#111715] border border-gray-200 dark:border-[#232f2a] rounded-lg text-[11px] text-[#555956] dark:text-[#9aa29e]">
-              <b className="text-[#101413] dark:text-white block mb-1">Demo Founder Account Seeded:</b>
-              Email: <code className="text-[#0d251f] dark:text-emerald-400 font-mono font-semibold">founder@agencyos.com</code><br />
-              Password: <code className="text-[#0d251f] dark:text-emerald-400 font-mono font-semibold">password123</code>
-            </div>
-          </div>
         </div>
       </div>
     </div>
