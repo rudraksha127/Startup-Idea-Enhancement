@@ -14,7 +14,7 @@
 | S7 | High | **No RBAC.** Any member can promote anyone to Founder, remove members, rename the org or approve agent runs | `teams.service.ts:91-120`, `agents.controller.ts:43-48` | Inc 1.5 | FIXED `9e54de0` |
 | S8 | High | **SSRF gaps in the audit engine:**<br>• DNS is never resolved, so rebinding and public names that point at private IPs get through<br>• `::ffff:` mapped IPv4 isn't blocked<br>• the whole body is read before it is capped | `website-audit-engine.ts:20-79,115-138` | Inc 1.6 | FIXED `7906123` |
 | S9 | High | **`approveRun` is a stub.** It returns COMPLETED without executing anything, with no org or role check | `agent-orchestrator.ts:265-278` | Inc 1.7 | FIXED `4c71381` |
-| S10 | Medium | **Credits:** the lock only works within a single process. Credits are deducted before validation and never refunded. A missing org gets a free run | `agent-orchestrator.ts:50-66,153-164` | Inc 2 | OPEN |
+| S10 | Medium | **Credits:** the lock only works within a single process. Credits are deducted before validation and never refunded. A missing org gets a free run | `agent-orchestrator.ts:50-66,153-164` | Inc 2 | FIXED `57adca8` |
 | S11 | Medium | **Hardcoded compliance flags** (`traiOptOutHonored: true` and similar) misreport the system's real state | `settings.service.ts:15-30`, `integrations.service.ts:202-208` | Inc 3 | OPEN |
 | S12 | Medium | **Dev JWT fallback secrets** are committed on both sides. Production refuses to start without `JWT_SECRET` on the Express side; this is not verified for Next | `backend/src/config/env.ts:25-31`, `frontend/src/lib/auth/edge-jwt.ts:12` | Inc 1.2 | OPEN |
 | S13 | Low | **The Gemini API key is sent in the URL query string**, so it can end up in proxy logs | `llm-gateway.ts:35` | Inc 8 | OPEN |
