@@ -42,7 +42,9 @@ export class BillingController {
 
   static handleWebhook = async (req: Request, res: Response) => {
     const signature = req.headers["stripe-signature"] as string | undefined;
-    const result = await BillingService.handleWebhookEvent(req.body, signature);
+    // app.ts mounts express.raw() on this path, so req.body is the exact bytes Stripe signed.
+    const rawBody = Buffer.isBuffer(req.body) ? req.body.toString("utf8") : "";
+    const result = await BillingService.handleWebhookEvent(rawBody, signature);
     return res.status(200).json(result);
   };
 }

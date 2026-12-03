@@ -1,4 +1,5 @@
-import crypto from "crypto";
+import { HttpError } from "../../common/http-error.js";
+import { verifyTimestampedSignature } from "../../common/webhook-signature.js";
 import { InvoicesRepository } from "../../repositories/invoices.repository.js";
 import { InvoiceRecord } from "../../infrastructure/persistence/zoho-catalyst/catalyst.types.js";
 
@@ -112,59 +113,47 @@ export class BillingService {
   private static processedWebhookEvents = new Set<string>();
 
   /**
-   * Validates Stripe webhook signature if STRIPE_WEBHOOK_SECRET is configured.
+   * Resolves the invoice a verified Stripe event refers to. When the event carries
+   * `metadata.organizationId`, the lookup is scoped to that tenant, so a signed event for
+   * one organisation can never change another organisation's invoice.
    */
-  static verifyWebhookSignature(payloadRaw: string, signatureHeader?: string): boolean {
-    const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET;
-    if (!webhookSecret) {
-      // In development or sandbox mode without secret, accept payload
-      return true;
-    }
-
-    if (!signatureHeader) {
-      return false;
-    }
-
-    try {
-      const parts = signatureHeader.split(",");
-      const timestampPart = parts.find((p) => p.startsWith("t="));
-      const sigPart = parts.find((p) => p.startsWith("v1="));
-
-      if (!timestampPart || !sigPart) return false;
-
-      const timestamp = timestampPart.split("=")[1];
-      const signature = sigPart.split("=")[1];
-
-      const signedPayload = `${timestamp}.${payloadRaw}`;
-      const expectedSignature = crypto
-        .createHmac("sha256", webhookSecret)
-        .update(signedPayload, "utf8")
-        .digest("hex");
-
-      return crypto.timingSafeEqual(Buffer.from(signature), Buffer.from(expectedSignature));
-    } catch {
-      return false;
-    }
+  private static async findWebhookInvoice(invoiceRef: string, payloadObj: Record<string, any>): Promise<InvoiceRecord | null> {
+    const orgId: string | undefined = payloadObj.metadata?.organizationId || undefined;
+    const inv = (await InvoicesRepository.findById(invoiceRef, orgId)) || (await InvoicesRepository.findByStripeId(invoiceRef));
+    if (inv && orgId && inv.organizationId !== orgId) return null;
+    return inv;
   }
 
   /**
-   * Milestone 4.2: Processes live and sandbox Stripe/Razorpay billing webhook events.
-   * Handles idempotency, signature validation, state transitions, and Zoho Catalyst updates.
+   * Verifies a Stripe signature header over the RAW request body. Fails closed:
+   * there is no "accept when unconfigured" mode (SECURITY_ASSESSMENT S1).
    */
-  static async handleWebhookEvent(event: {
-    id: string;
-    type: string;
-    data: {
-      object: Record<string, any>;
-    };
-  }, signature?: string, rawBody?: string) {
-    if (!event || !event.type) {
-      throw new Error("Invalid webhook payload: missing event type");
+  static verifyWebhookSignature(payloadRaw: string, signatureHeader?: string): boolean {
+    const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET;
+    if (!webhookSecret) return false;
+    return verifyTimestampedSignature(payloadRaw, signatureHeader, webhookSecret);
+  }
+
+  /**
+   * Processes Stripe billing webhook events from the raw request body.
+   * Order: secret configured (503) → signature valid (400) → JSON valid (400) → idempotency → state change.
+   */
+  static async handleWebhookEvent(rawBody: string, signature?: string) {
+    if (!process.env.STRIPE_WEBHOOK_SECRET) {
+      throw new HttpError(503, "Billing webhook secret is not configured", "WEBHOOK_NOT_CONFIGURED");
+    }
+    if (!this.verifyWebhookSignature(rawBody, signature)) {
+      throw new HttpError(400, "Invalid webhook signature", "WEBHOOK_SIGNATURE_INVALID");
     }
 
-    // Optional cryptographic signature check if rawBody is provided
-    if (rawBody && !this.verifyWebhookSignature(rawBody, signature)) {
-      throw new Error("Invalid webhook signature: verification failed");
+    let event: { id: string; type: string; data?: { object?: Record<string, any> } };
+    try {
+      event = JSON.parse(rawBody);
+    } catch {
+      throw new HttpError(400, "Invalid webhook payload: body is not JSON", "WEBHOOK_PAYLOAD_INVALID");
+    }
+    if (!event || typeof event.type !== "string" || typeof event.id !== "string") {
+      throw new HttpError(400, "Invalid webhook payload: missing event id or type", "WEBHOOK_PAYLOAD_INVALID");
     }
 
     // 1. Idempotency check: Skip duplicate events
@@ -193,7 +182,7 @@ export class BillingService {
         newStatus = "Paid";
         action = "INVOICE_PAID";
         if (invoiceRef) {
-          const inv = (await InvoicesRepository.findById(invoiceRef)) || (await InvoicesRepository.findByStripeId(invoiceRef));
+          const inv = await this.findWebhookInvoice(invoiceRef, payloadObj);
           if (inv) {
             await InvoicesRepository.update(inv.invoiceId, inv.organizationId, {
               status: "Paid",
@@ -211,7 +200,7 @@ export class BillingService {
         newStatus = "Overdue";
         action = "PAYMENT_FAILED_LOGGED";
         if (invoiceRef) {
-          const inv = (await InvoicesRepository.findById(invoiceRef)) || (await InvoicesRepository.findByStripeId(invoiceRef));
+          const inv = await this.findWebhookInvoice(invoiceRef, payloadObj);
           if (inv) {
             await InvoicesRepository.update(inv.invoiceId, inv.organizationId, {
               status: "Overdue",
@@ -226,7 +215,7 @@ export class BillingService {
         newStatus = "Cancelled";
         action = "PAYMENT_REFUNDED";
         if (invoiceRef) {
-          const inv = (await InvoicesRepository.findById(invoiceRef)) || (await InvoicesRepository.findByStripeId(invoiceRef));
+          const inv = await this.findWebhookInvoice(invoiceRef, payloadObj);
           if (inv) {
             await InvoicesRepository.update(inv.invoiceId, inv.organizationId, {
               status: "Cancelled",

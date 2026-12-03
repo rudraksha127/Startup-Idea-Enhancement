@@ -13,6 +13,14 @@ export const app = express();
 // Security Headers (Helmet) — applied first
 app.use(securityHeaders);
 
+// Signed webhooks need the exact bytes that were signed. express.raw() runs first and
+// marks the body as parsed, so the JSON parser below skips these paths.
+export const RAW_BODY_WEBHOOK_PATHS = [
+  "/api/v1/billing/webhook",
+  "/api/billing/webhook",
+];
+app.use(RAW_BODY_WEBHOOK_PATHS, express.raw({ type: () => true, limit: "1mb" }));
+
 // Global Middlewares
 app.use(express.json({ limit: "10mb" }));
 app.use(express.urlencoded({ extended: true, limit: "10mb" }));

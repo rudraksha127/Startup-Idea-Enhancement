@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from "express";
 import { ZodError } from "zod";
 import { ENV } from "../config/env.js";
+import { HttpError } from "../common/http-error.js";
 
 export function errorHandler(
   err: any,
@@ -27,6 +28,11 @@ export function errorHandler(
       requestId: reqId,
       message: err.message,
     });
+  }
+
+  // Expected client errors (HttpError 4xx) are part of normal operation, not server faults.
+  if (err instanceof HttpError && err.status < 500) {
+    return res.status(err.status).json({ error: err.message, code: err.code, requestId: reqId });
   }
 
   console.error(`[Error] [${reqId}] Unhandled server exception:`, err);
