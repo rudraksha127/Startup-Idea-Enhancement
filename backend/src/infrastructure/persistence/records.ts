@@ -22,6 +22,10 @@ export interface UserRecord {
   email: string;
   passwordHash: string;
   role: "owner" | "admin" | "pm" | "specialist" | "viewer" | "member" | "Founder" | "Admin" | "Operator" | "Developer" | string;
+  /** 'invited' members have not set a password yet and cannot sign in. */
+  status?: "active" | "invited";
+  inviteTokenHash?: string | null;
+  inviteExpiresAt?: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -223,6 +227,7 @@ export interface TaskRecord {
 export interface TemplateRecord {
   ROWID?: string;
   templateId: string;
+  organizationId: string;
   name: string;
   category: string;
   categoryBadge?: string;
@@ -235,6 +240,7 @@ export interface TemplateRecord {
   featuresJson?: string;
   variationsJson?: string;
   createdAt: string;
+  updatedAt?: string;
 }
 
 export interface InvoiceRecord {

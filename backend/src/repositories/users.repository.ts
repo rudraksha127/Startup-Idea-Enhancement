@@ -3,9 +3,9 @@ import type { SqlExecutor } from "../infrastructure/persistence/sql/executor.js"
 import { fromRow, insertSql, newId, setClause, toColumns } from "../infrastructure/persistence/sql/rows.js";
 import { UserRecord } from "../infrastructure/persistence/records.js";
 
-const INSERTABLE = ["userId", "organizationId", "name", "email", "passwordHash", "role"] as const;
+const INSERTABLE = ["userId", "organizationId", "name", "email", "passwordHash", "role", "status", "inviteTokenHash", "inviteExpiresAt"] as const;
 // Identity and tenant (userId, organizationId) can never change through an update.
-const UPDATABLE = ["name", "email", "passwordHash", "role"] as const;
+const UPDATABLE = ["name", "email", "passwordHash", "role", "status", "inviteTokenHash", "inviteExpiresAt"] as const;
 
 const map = (row: Record<string, unknown>) => fromRow<UserRecord>(row);
 
@@ -23,6 +23,13 @@ export class UsersRepository {
   static async findByEmail(email: string, q?: SqlExecutor): Promise<UserRecord | null> {
     const db = q ?? (await getDb());
     const { rows } = await db.query("select * from public.users where lower(email) = lower($1)", [email]);
+    return rows[0] ? map(rows[0]) : null;
+  }
+
+  /** Looks up a pending invitation by the SHA-256 of its token. */
+  static async findByInviteHash(tokenHash: string, q?: SqlExecutor): Promise<UserRecord | null> {
+    const db = q ?? (await getDb());
+    const { rows } = await db.query("select * from public.users where invite_token_hash = $1 and status = 'invited'", [tokenHash]);
     return rows[0] ? map(rows[0]) : null;
   }
 

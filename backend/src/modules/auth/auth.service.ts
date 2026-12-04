@@ -85,7 +85,8 @@ export class AuthService {
 
   static async loginUser(data: { email: string; password: string }) {
     const user = await UsersRepository.findByEmail(data.email.toLowerCase());
-    if (!user) {
+    // Invited members have no password of their own until they accept the invitation.
+    if (!user || user.status === "invited") {
       throw new Error("INVALID_CREDENTIALS");
     }
 

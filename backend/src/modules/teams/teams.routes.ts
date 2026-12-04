@@ -8,6 +8,6 @@ export const teamsRouter = Router();
 
 teamsRouter.get("/members", requireAuth, asyncHandler(TeamsController.listMembers));
 teamsRouter.post("/invite", requireAuth, requireRole("admin"), asyncHandler(TeamsController.inviteMember));
+teamsRouter.post("/members/:id/invite-link", requireAuth, requireRole("admin"), asyncHandler(TeamsController.renewInvite));
 teamsRouter.patch("/members/:id", requireAuth, requireRole("admin"), asyncHandler(TeamsController.updateRole));
 teamsRouter.delete("/members/:id", requireAuth, requireRole("admin"), asyncHandler(TeamsController.removeMember));
-

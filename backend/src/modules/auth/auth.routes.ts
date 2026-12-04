@@ -4,6 +4,7 @@ import { validateBody } from "../../common/validate.middleware.js";
 import { asyncHandler } from "../../common/async-handler.js";
 import { loginSchema, registerSchema } from "../../validators/auth.validator.js";
 import { authRateLimit } from "../../middleware/rate-limit.js";
+import { TeamsController } from "../teams/teams.controller.js";
 
 export const authRouter = Router();
 
@@ -13,3 +14,7 @@ authRouter.post("/login", authRateLimit, validateBody(loginSchema), asyncHandler
 authRouter.post("/logout", AuthController.logout);
 authRouter.get("/me", asyncHandler(AuthController.me));
 
+
+// Accepting a team invitation is public (the token is the credential) and rate-limited like login.
+authRouter.get("/invite/:token", authRateLimit, asyncHandler(TeamsController.describeInvite));
+authRouter.post("/accept-invite", authRateLimit, asyncHandler(TeamsController.acceptInvite));

@@ -81,61 +81,54 @@ describe("Billing & Website Templates Modules", () => {
     expect(res.body.metrics.currency).toBe("INR");
   });
 
-  it("GET /api/v1/templates returns industry website templates", async () => {
-    const res = await request(app)
-      .get("/api/v1/templates")
-      .set("Authorization", authHeader);
+  it("GET /api/v1/templates starts empty: no built-in demo catalogue", async () => {
+    const res = await request(app).get("/api/v1/templates").set("Authorization", authHeader);
     expect(res.status).toBe(200);
     expect(res.body.success).toBe(true);
-    expect(Array.isArray(res.body.templates)).toBe(true);
-    expect(res.body.templates.length).toBeGreaterThan(0);
+    expect(res.body.templates).toEqual([]);
   });
 
-  it("POST /api/v1/templates creates a custom website template", async () => {
+  it("creates, edits and deletes the organization's own service package", async () => {
     const res = await request(app)
       .post("/api/v1/templates")
       .set("Authorization", authHeader)
-      .send({
-        name: "Artisan Roastery Template",
-        category: "Cafe",
-        description: "Specialty coffee roastery template with dynamic menu",
-        features: ["Menu filtering", "Subscription bag checkout"],
-      });
-
+      .send({ name: "Cafe website", category: "Website", basePrice: 25000, features: ["Menu page", "WhatsApp button"] });
     expect(res.status).toBe(201);
-    expect(res.body.success).toBe(true);
-    expect(res.body.template.name).toBe("Artisan Roastery Template");
-    expect(res.body.template.isCustom).toBe(true);
+    expect(res.body.template).toMatchObject({ name: "Cafe website", basePrice: 25000, features: ["Menu page", "WhatsApp button"] });
+    expect(res.body.template.rating).toBeUndefined();
+
+    const id = res.body.template.id;
+    const upd = await request(app).patch(`/api/v1/templates/${id}`).set("Authorization", authHeader).send({ basePrice: 30000 });
+    expect(upd.body.template.basePrice).toBe(30000);
+
+    // Another organization cannot see it.
+    const other = `Bearer ${jwt.sign({ userId: "u2", email: "o@x.io", name: "O", role: "Founder", organizationId: "other-org-tpl" }, ENV.JWT_SECRET, { expiresIn: "1h" })}`;
+    expect((await request(app).get(`/api/v1/templates/${id}`).set("Authorization", other)).status).toBe(404);
+
+    expect((await request(app).delete(`/api/v1/templates/${id}`).set("Authorization", authHeader)).status).toBe(200);
+    expect((await request(app).get(`/api/v1/templates/${id}`).set("Authorization", authHeader)).status).toBe(404);
   });
 
-  it("POST /api/v1/templates/:id/apply converts template into a new project workspace", async () => {
-    const res = await request(app)
-      .post("/api/v1/templates/tpl-1/apply")
-      .set("Authorization", authHeader)
-      .send({
-        projectName: "Spice Villa Redesign",
-        clientName: "Spice Villa",
-      });
-
-    expect(res.status).toBe(200);
-    expect(res.body.success).toBe(true);
-    expect(res.body.applied).toBe(true);
-    expect(res.body.project.title).toContain("Spice Villa");
+  it("rejects a package without a name", async () => {
+    const res = await request(app).post("/api/v1/templates").set("Authorization", authHeader).send({ category: "Website" });
+    expect(res.status).toBe(400);
   });
 
-  it("POST /api/v1/templates/:id/apply returns 404 for an unknown template instead of using another one", async () => {
-    const res = await request(app)
-      .post("/api/v1/templates/does-not-exist/apply")
-      .set("Authorization", authHeader)
-      .send({ projectName: "X" });
+  it("applying a package starts a real project for an existing client at the package price", async () => {
+    const pkg = (
+      await request(app).post("/api/v1/templates").set("Authorization", authHeader).send({ name: "Clinic site", category: "Website", basePrice: 40000 })
+    ).body.template;
+    const noClient = await request(app).post(`/api/v1/templates/${pkg.id}/apply`).set("Authorization", authHeader).send({ clientId: "cli_missing" });
+    expect(noClient.status).toBe(404);
+
+    const clientId = await newClient("Spice Villa");
+    const res = await request(app).post(`/api/v1/templates/${pkg.id}/apply`).set("Authorization", authHeader).send({ clientId, projectName: "Spice Villa site" });
+    expect(res.status).toBe(201);
+    expect(res.body.project).toMatchObject({ name: "Spice Villa site", clientName: "Spice Villa", budget: 40000, progress: 0 });
+  });
+
+  it("returns 404 for an unknown package instead of using another one", async () => {
+    const res = await request(app).post("/api/v1/templates/does-not-exist/apply").set("Authorization", authHeader).send({ clientId: "x" });
     expect(res.status).toBe(404);
-  });
-
-  it("template catalogue reports no invented ratings or usage counts", async () => {
-    const res = await request(app).get("/api/v1/templates").set("Authorization", authHeader);
-    for (const t of res.body.templates) {
-      expect(t.rating).toBeNull();
-      expect(t.usesCount).toBeNull();
-    }
   });
 });

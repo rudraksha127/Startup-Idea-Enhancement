@@ -5,33 +5,36 @@ import { resolveOrgId, extractId } from "../../common/resolve-org.js";
 export class TemplatesController {
   static listTemplates = async (req: Request, res: Response) => {
     const orgId = await resolveOrgId(req);
-    const category = req.query.category as string | undefined;
-    const templates = await TemplatesService.listTemplates(orgId, category);
-    return res.status(200).json({ success: true, templates });
+    const category = typeof req.query.category === "string" ? req.query.category : undefined;
+    return res.status(200).json({ success: true, templates: await TemplatesService.listTemplates(orgId, category) });
   };
 
   static getTemplateById = async (req: Request, res: Response) => {
     const orgId = await resolveOrgId(req);
-    const id = extractId(req.params.id);
-    const template = await TemplatesService.getTemplateById(id, orgId);
-    if (!template) {
-      return res.status(404).json({ error: "Template not found" });
-    }
+    const template = await TemplatesService.getTemplateById(extractId(req.params.id), orgId);
+    if (!template) return res.status(404).json({ error: "Package not found", code: "TEMPLATE_NOT_FOUND" });
     return res.status(200).json({ success: true, template });
   };
 
   static createTemplate = async (req: Request, res: Response) => {
     const orgId = await resolveOrgId(req);
-    const template = await TemplatesService.createTemplate(orgId, req.body);
-    return res.status(201).json({ success: true, template });
+    return res.status(201).json({ success: true, template: await TemplatesService.createTemplate(orgId, req.body) });
+  };
+
+  static updateTemplate = async (req: Request, res: Response) => {
+    const orgId = await resolveOrgId(req);
+    return res.status(200).json({ success: true, template: await TemplatesService.updateTemplate(extractId(req.params.id), orgId, req.body) });
+  };
+
+  static deleteTemplate = async (req: Request, res: Response) => {
+    const orgId = await resolveOrgId(req);
+    await TemplatesService.deleteTemplate(extractId(req.params.id), orgId);
+    return res.status(200).json({ success: true });
   };
 
   static applyTemplate = async (req: Request, res: Response) => {
     const orgId = await resolveOrgId(req);
-    const id = extractId(req.params.id);
-    const { projectName, clientName } = req.body || {};
-    const result = await TemplatesService.applyTemplate(id, orgId, projectName, clientName);
-    return res.status(200).json({ success: true, ...result });
+    const result = await TemplatesService.applyTemplate(extractId(req.params.id), orgId, req.body);
+    return res.status(201).json({ success: true, ...result });
   };
 }
-

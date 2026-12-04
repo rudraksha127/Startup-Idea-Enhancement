@@ -1,99 +1,108 @@
+import { z } from "zod";
 import { TemplatesRepository } from "../../repositories/templates.repository.js";
-import { ProjectsRepository } from "../../repositories/projects.repository.js";
 import { TemplateRecord } from "../../infrastructure/persistence/records.js";
 import { HttpError } from "../../common/http-error.js";
+import { newId } from "../../infrastructure/persistence/sql/rows.js";
+import { ProjectsService } from "../projects/projects.service.js";
+
+/** A service package: what the agency sells, for how much, and what is included. */
+const packageSchema = z
+  .object({
+    name: z.string().trim().min(1, "Name is required").max(120),
+    category: z.string().trim().min(1, "Category is required").max(60),
+    description: z.string().trim().max(1000).optional(),
+    basePrice: z.coerce.number().nonnegative().max(1e10).default(0),
+    features: z.array(z.string().trim().min(1).max(120)).max(30).default([]),
+  })
+  .strip();
+const applySchema = z
+  .object({
+    clientId: z.string().trim().min(1, "A client is required"),
+    projectName: z.string().trim().max(200).optional(),
+    deadline: z.string().optional(),
+  })
+  .strip();
+
+function parseFeatures(json?: string): string[] {
+  if (!json) return [];
+  try {
+    const v = JSON.parse(json);
+    return Array.isArray(v) ? v.filter((x) => typeof x === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+export function toPackage(t: TemplateRecord) {
+  return {
+    id: t.templateId,
+    name: t.name,
+    category: t.category,
+    description: t.description ?? null,
+    basePrice: Number(t.basePrice ?? 0),
+    features: parseFeatures(t.featuresJson),
+    createdAt: t.createdAt,
+    updatedAt: t.updatedAt ?? t.createdAt,
+  };
+}
 
 export class TemplatesService {
   static async listTemplates(orgId: string, category?: string) {
-    const templates = await TemplatesRepository.findAll(category);
-    return templates.map((t) => ({
-      _id: t.templateId,
-      name: t.name,
-      category: t.category,
-      categoryBadge: t.categoryBadge || "bg-indigo-50 text-indigo-700",
-      // Real values only; null until real projects produce them.
-      rating: t.rating ?? null,
-      usesCount: t.usesCount ?? null,
-      basePrice: t.basePrice,
-      description: t.description,
-      img: t.previewImage || "/assets/templates/restaurant.jpg",
-      thumbnails: [t.previewImage || "/assets/templates/restaurant.jpg"],
-      features: t.tagsJson ? JSON.parse(t.tagsJson) : ["Responsive Design", "Speed Optimization"],
-    }));
+    return (await TemplatesRepository.findByOrg(orgId, category)).map(toPackage);
   }
 
   static async getTemplateById(id: string, orgId: string) {
-    const template = await TemplatesRepository.findById(id);
-    if (!template) return null;
-    return {
-      _id: template.templateId,
-      name: template.name,
-      category: template.category,
-      categoryBadge: template.categoryBadge || "bg-indigo-50 text-indigo-700",
-      rating: template.rating ?? null,
-      usesCount: template.usesCount ?? null,
-      basePrice: template.basePrice,
-      description: template.description,
-      img: template.previewImage || "/assets/templates/restaurant.jpg",
-      thumbnails: [template.previewImage || "/assets/templates/restaurant.jpg"],
-      features: template.tagsJson ? JSON.parse(template.tagsJson) : ["Responsive Design", "Speed Optimization"],
-    };
+    const t = await TemplatesRepository.findById(id, orgId);
+    return t ? toPackage(t) : null;
   }
 
-  static async createTemplate(orgId: string, data: any) {
-    const templateId = `tpl_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
+  static async createTemplate(orgId: string, data: unknown) {
+    const input = packageSchema.parse(data ?? {});
     const created = await TemplatesRepository.create({
-      templateId,
-      name: data.name || "Custom Template",
-      category: data.category || "General",
-      previewImage: data.img || data.previewImage || "/assets/templates/restaurant.jpg",
-      description: data.description || "Custom responsive agency template.",
-      basePrice: data.basePrice || 45000,
-      tagsJson: JSON.stringify(data.features || ["Responsive Web Layout"]),
-    });
-
-    return {
-      _id: created.templateId,
-      id: created.templateId,
-      templateId: created.templateId,
+      templateId: newId("tpl"),
       organizationId: orgId,
-      ...data,
-      isCustom: true,
-      createdAt: created.createdAt,
-    };
+      name: input.name,
+      category: input.category,
+      description: input.description,
+      basePrice: input.basePrice,
+      featuresJson: JSON.stringify(input.features),
+    });
+    return toPackage(created);
   }
 
-  static async applyTemplate(templateId: string, orgId: string, projectName?: string, clientName?: string) {
-    const template = await this.getTemplateById(templateId, orgId);
-    if (!template) {
-      throw new HttpError(404, "Template not found", "TEMPLATE_NOT_FOUND");
-    }
-
-    const title = projectName || `${template.name} for ${clientName || "New Client"}`;
-    const project = await ProjectsRepository.create({
-      projectId: `prj_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
-      clientId: `cli_${Date.now()}`,
-      clientName: clientName || "Pending Client",
-      organizationId: orgId,
-      name: title,
-      subtitle: `Built from ${template.name}`,
-      type: "Template Application",
-      status: "Active",
-      // The template's own base price; nothing has been paid or delivered yet.
-      budget: template.basePrice ?? 0,
-      amountPaid: 0,
-      amountDue: template.basePrice ?? 0,
-      progress: 0,
+  static async updateTemplate(id: string, orgId: string, data: unknown) {
+    const input = packageSchema.partial().parse(data ?? {});
+    const updated = await TemplatesRepository.update(id, orgId, {
+      ...(input.name !== undefined ? { name: input.name } : {}),
+      ...(input.category !== undefined ? { category: input.category } : {}),
+      ...(input.description !== undefined ? { description: input.description } : {}),
+      ...(input.basePrice !== undefined ? { basePrice: input.basePrice } : {}),
+      ...(input.features !== undefined ? { featuresJson: JSON.stringify(input.features) } : {}),
     });
+    if (!updated) throw new HttpError(404, "Package not found", "TEMPLATE_NOT_FOUND");
+    return toPackage(updated);
+  }
 
-    return {
-      applied: true,
-      templateId,
-      project: {
-        id: project.projectId,
-        title: project.name,
-        status: project.status,
+  static async deleteTemplate(id: string, orgId: string) {
+    if (!(await TemplatesRepository.delete(id, orgId))) throw new HttpError(404, "Package not found", "TEMPLATE_NOT_FOUND");
+  }
+
+  /** Starts a real project for an existing client, priced at the package's base price. */
+  static async applyTemplate(templateId: string, orgId: string, data: unknown) {
+    const input = applySchema.parse(data ?? {});
+    const pkg = await this.getTemplateById(templateId, orgId);
+    if (!pkg) throw new HttpError(404, "Package not found", "TEMPLATE_NOT_FOUND");
+    const project = await ProjectsService.createProject(
+      {
+        clientId: input.clientId,
+        name: input.projectName || pkg.name,
+        subtitle: pkg.description ?? undefined,
+        type: pkg.category,
+        budget: pkg.basePrice,
+        ...(input.deadline ? { deadline: input.deadline } : {}),
       },
-    };
+      orgId
+    );
+    return { project };
   }
 }

@@ -18,68 +18,80 @@ describe("Integrations, Lead Audit & Outreach Capabilities", () => {
     { expiresIn: "1h" }
   );
 
-  it("IntegrationsService.testAllIntegrations returns status for all core providers including n8n and the database", async () => {
-    const results = await IntegrationsService.testAllIntegrations();
-    expect(results.length).toBeGreaterThanOrEqual(7);
+  const STATUSES = ["CONNECTED", "CONFIGURED", "NOT_CONFIGURED", "FAILED", "NOT_USED"];
 
-    const providerNames = results.map((r) => r.provider);
-    expect(providerNames).toContain("Supabase Postgres");
-    expect(providerNames).toContain("Google Gemini API");
-    expect(providerNames).toContain("OpenAI API");
-    expect(providerNames).toContain("Google Maps Platform");
-    expect(providerNames).toContain("Resend");
-    expect(providerNames).toContain("Stripe Billing & Invoicing");
-    expect(providerNames).toContain("n8n Automation Engine");
-
-    results.forEach((r) => {
-      expect(["CONNECTED", "CREDENTIAL_REQUIRED", "FAILED", "OFFLINE"]).toContain(r.status);
-      expect(typeof r.configured).toBe("boolean");
-      expect(typeof r.message).toBe("string");
-    });
+  it("lists every provider with an honest status and checks only the database live", async () => {
+    const saved = { maps: process.env.GOOGLE_MAPS_SERVER_KEY, stripe: process.env.STRIPE_WEBHOOK_SECRET, n8n: process.env.N8N_WEBHOOK_SECRET };
+    delete process.env.GOOGLE_MAPS_SERVER_KEY;
+    delete process.env.STRIPE_WEBHOOK_SECRET;
+    delete process.env.N8N_WEBHOOK_SECRET;
+    try {
+      const results = await IntegrationsService.listIntegrations();
+      const byId = Object.fromEntries(results.map((r) => [r.id, r]));
+      expect(Object.keys(byId)).toEqual(
+        expect.arrayContaining(["database", "gemini", "openai", "google_places", "stripe_webhook", "n8n", "email"])
+      );
+      results.forEach((r) => {
+        expect(STATUSES).toContain(r.status);
+        expect(typeof r.message).toBe("string");
+      });
+      expect(byId.database.status).toBe("CONNECTED");
+      // Unconfigured providers are never reported as connected.
+      expect(byId.google_places.status).toBe("NOT_CONFIGURED");
+      expect(byId.stripe_webhook.status).toBe("NOT_CONFIGURED");
+      expect(byId.n8n.status).toBe("NOT_CONFIGURED");
+      expect(byId.email.status).toBe("NOT_USED");
+      // Names of variables only, never values.
+      expect(JSON.stringify(results)).not.toMatch(/sk-|AIza|whsec_/);
+    } finally {
+      if (saved.maps !== undefined) process.env.GOOGLE_MAPS_SERVER_KEY = saved.maps;
+      if (saved.stripe !== undefined) process.env.STRIPE_WEBHOOK_SECRET = saved.stripe;
+      if (saved.n8n !== undefined) process.env.N8N_WEBHOOK_SECRET = saved.n8n;
+    }
   });
 
-  it("GET /api/v1/integrations returns provider status inventory with all active providers", async () => {
-    const res = await request(app)
-      .get("/api/v1/integrations")
-      .set("Authorization", `Bearer ${token}`);
+  it("GET /api/v1/integrations returns the provider inventory", async () => {
+    const res = await request(app).get("/api/v1/integrations").set("Authorization", `Bearer ${token}`);
     expect(res.status).toBe(200);
     expect(res.body.success).toBe(true);
-    expect(Array.isArray(res.body.data)).toBe(true);
-    expect(res.body.data.length).toBeGreaterThanOrEqual(7);
+    expect(res.body.integrations.length).toBeGreaterThanOrEqual(7);
   });
 
-  it("GET /api/v1/integrations/diagnostics returns comprehensive diagnostics and webhook inventory", async () => {
-    const res = await request(app)
-      .get("/api/v1/integrations/diagnostics")
-      .set("Authorization", `Bearer ${token}`);
+  it("GET /api/v1/integrations/diagnostics lists only webhooks that exist, and itemised compliance facts", async () => {
+    const res = await request(app).get("/api/v1/integrations/diagnostics").set("Authorization", `Bearer ${token}`);
     expect(res.status).toBe(200);
-    expect(res.body.success).toBe(true);
-    expect(res.body.data.healthScore).toBeDefined();
-    expect(Array.isArray(res.body.data.activeWebhooks)).toBe(true);
-    expect(res.body.data.activeWebhooks.length).toBeGreaterThanOrEqual(3);
+    const paths = res.body.data.webhooks.map((w: { path: string }) => w.path);
+    expect(paths).toEqual(["/api/v1/billing/webhook", "/api/v1/n8n/webhook/lead-audit", "/api/v1/n8n/webhook/prospect-sync"]);
+    const facts = Object.fromEntries(res.body.data.compliance.map((f: { id: string; inPlace: boolean }) => [f.id, f.inPlace]));
+    expect(facts.no_maps_scraping).toBe(true);
+    // The suppression list is not built: it must not be reported as in place.
+    expect(facts.suppression_list).toBe(false);
   });
 
-  it("POST /api/v1/integrations/webhooks/test sends test webhook event", async () => {
+  it("does not pretend to send test webhooks", async () => {
     const res = await request(app)
       .post("/api/v1/integrations/webhooks/test")
       .set("Authorization", `Bearer ${token}`)
       .send({ endpoint: "stripe" });
-
-    expect(res.status).toBe(200);
-    expect(res.body.success).toBe(true);
-    expect(res.body.data.endpoint).toBe("stripe");
-    expect(res.body.data.dispatched).toBe(true);
+    expect(res.status).toBe(501);
+    expect(res.body.code).toBe("NOT_AVAILABLE");
   });
 
-  it("POST /api/v1/integrations/test tests an individual provider on demand", async () => {
-    const res = await request(app)
-      .post("/api/v1/integrations/test")
-      .set("Authorization", `Bearer ${token}`)
-      .send({ provider: "Google Gemini API", apiKey: "AIzaSy_demo_valid_key_123456" });
-
-    expect(res.status).toBe(200);
-    expect(res.body.success).toBe(true);
-    expect(res.body.data.provider).toBe("Google Gemini API");
+  it("tests a provider with the server's own credential and ignores keys sent by the client", async () => {
+    const saved = process.env.GEMINI_API_KEY;
+    delete process.env.GEMINI_API_KEY;
+    try {
+      const res = await request(app)
+        .post("/api/v1/integrations/test")
+        .set("Authorization", `Bearer ${token}`)
+        .send({ provider: "gemini", apiKey: "AIzaSy_demo_valid_key_123456" });
+      expect(res.status).toBe(200);
+      expect(res.body.result.status).toBe("NOT_CONFIGURED");
+      const unknown = await request(app).post("/api/v1/integrations/test").set("Authorization", `Bearer ${token}`).send({ provider: "nope" });
+      expect(unknown.status).toBe(404);
+    } finally {
+      if (saved !== undefined) process.env.GEMINI_API_KEY = saved;
+    }
   });
 
   it("GET /api/v1/leads returns leads list with opportunity scores", async () => {
