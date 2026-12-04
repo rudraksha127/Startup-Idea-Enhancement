@@ -70,16 +70,6 @@ export const updateAgentConfigSchema = z.object({
   systemPrompt: z.string().optional(),
 });
 
-// 6. Campaign Schemas
-export const createCampaignSchema = z.object({
-  name: z.string().min(3, "Campaign name is required"),
-  channel: z.enum(["Email", "WhatsApp", "Multi-channel"]).default("Email"),
-  templateSubject: z.string().min(3, "Email subject is required"),
-  dryRunMode: z.boolean().default(true),
-});
-
-export const updateCampaignSchema = createCampaignSchema.partial();
-
 // 7. Workspace Settings Schema
 export const updateSettingsSchema = z.object({
   organizationName: z.string().min(2).optional(),

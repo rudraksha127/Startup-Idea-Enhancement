@@ -26,7 +26,7 @@ describe("Backend Modular Architecture & Registry", () => {
     expect(moduleNames).toContain("leads");
     expect(moduleNames).toContain("clients");
     expect(moduleNames).toContain("projects");
-    expect(moduleNames).toContain("campaigns");
+    expect(moduleNames).not.toContain("campaigns");
     expect(moduleNames).toContain("agents");
     expect(moduleNames).toContain("dashboard");
     expect(moduleNames).toContain("analytics");
@@ -77,13 +77,11 @@ describe("Backend Modular Architecture & Registry", () => {
     expect(facts.human_approval).toBe(true);
   });
 
-  it("GET /api/v1/campaigns returns campaigns collection", async () => {
+  it("no longer serves /api/v1/campaigns (campaigns were dropped)", async () => {
     const res = await request(app)
       .get("/api/v1/campaigns")
       .set("Authorization", authHeader);
-    expect(res.status).toBe(200);
-    expect(res.body.success).toBe(true);
-    expect(res.body.data).toBeDefined();
+    expect(res.status).toBe(404);
   });
 });
 

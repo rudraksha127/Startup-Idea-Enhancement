@@ -11,7 +11,6 @@ describe("Security Architecture & Tenant Boundary Gates", () => {
       { method: "post", path: "/api/v1/leads" },
       { method: "get", path: "/api/v1/clients" },
       { method: "get", path: "/api/v1/projects" },
-      { method: "get", path: "/api/v1/campaigns" },
       { method: "get", path: "/api/v1/agents" },
       { method: "get", path: "/api/v1/analytics" },
       { method: "get", path: "/api/v1/billing/invoices" },

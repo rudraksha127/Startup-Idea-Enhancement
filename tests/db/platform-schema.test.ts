@@ -12,7 +12,7 @@ import { beforeAll, afterAll, describe, expect, it } from "vitest";
 const MIGRATIONS_DIR = path.resolve(__dirname, "../../supabase/migrations");
 
 const TABLES = [
-  "organizations", "users", "leads", "lead_audits", "lead_notes", "campaigns", "outreach_messages",
+  "organizations", "users", "leads", "lead_audits", "lead_notes", "outreach_messages",
   "replies", "meetings", "proposals", "clients", "projects", "tasks", "invoices", "templates",
   "agent_configs", "agent_executions", "audit_logs", "processed_webhook_events", "lead_stage_events", "suppressions",
 ];
@@ -139,12 +139,12 @@ describe("platform schema migration", () => {
                     values ('lead_b2', 'org_b', 'Same Place Other Tenant', 'csv_import', 'place_1')`);
   });
 
-  it("defaults campaigns to dry-run", async () => {
-    const { rows } = await db.query<{ dry_run_mode: boolean }>(
-      `insert into campaigns (campaign_id, organization_id, name, channel)
-       values ('c1', 'org_a', 'Pilot', 'Email') returning dry_run_mode`
+  it("has no campaigns table and no campaign_id on messages (dropped in Inc 3.10)", async () => {
+    const { rows } = await db.query<{ n: number }>(
+      `select count(*)::int as n from information_schema.columns
+       where table_schema = 'public' and (table_name = 'campaigns' or (table_name = 'outreach_messages' and column_name = 'campaign_id'))`
     );
-    expect(rows[0].dry_run_mode).toBe(true);
+    expect(rows[0].n).toBe(0);
   });
 
   it("bumps updated_at on update", async () => {

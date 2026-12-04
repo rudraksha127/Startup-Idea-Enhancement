@@ -22,6 +22,7 @@ The plan is in [IMPLEMENTATION_ROADMAP.md](IMPLEMENTATION_ROADMAP.md).
 | D-outbound | No real sends without the founder's approval. Outbound defaults to dry-run (AGENTS.md rule 5) | AGENTS.md |
 | D-outreach | AgencyOS has no send path. Draft → submit → owner/admin approves → the founder sends from their own email/WhatsApp (mailto / wa.me link) → marks it sent → logs replies. The opt-out list is checked at every forward step | Inc 3.8 |
 | D-source | No Google Maps scraping. The official Places API (New) only | AGENTS.md rule 6 |
+| D-campaigns | Campaigns dropped: no table, no API. Outreach is tracked per message; analytics come from message rows | Founder, 4 Dec 2026 |
 | D-places-storage | "Add as lead" from Map Explorer stores only Google's place ID, the name, the business type and the city. Phone, website and rating are not copied from Google; the founder checks the Google listing and types them in. No live Place Details lookups | Founder, 4 Dec 2026 (Maps Platform terms §3.2.3) |
 
 ## Increment status
@@ -35,13 +36,12 @@ The plan is in [IMPLEMENTATION_ROADMAP.md](IMPLEMENTATION_ROADMAP.md).
 
 ## Last verified test run
 4 Dec 2026, Inc 3.9 (Map Explorer, agents, audits/search, Mongo removal):
-- `npx vitest run` → **35 files, 257/257 passed**
+- `npx vitest run` → **35 files, 255/255 passed** (after dropping campaigns, Inc 3.10)
 - `npx eslint frontend/src` → exit 0; `npm run typecheck:all` → exit 0
 - `npm run build:api` and `npm run build:frontend` → exit 0
 - Browser (local Express + PGlite, test account): Map Explorer shows "Business search is off: no Google Places API key" and the API returns 503 `PLACES_NOT_CONFIGURED` (no sample results); lead scoring agent ran and stored its run (no website +50, rating +25, review count listed as unknown); Audits page lists leads with websites, and an unreachable site stored nothing; header search found the lead.
 
 Still to do in Increment 3:
-- Campaigns: the table and `/campaigns` API still carry stored counters; the UI no longer uses them. Decide whether campaigns become a grouping of outreach messages or are dropped.
 - Notifications (`/api/notifications`) are an empty in-memory list shared by the Next process; replace with a real per-organization feed or remove the bell.
 - Frontend leftovers not used by any page: `lib/audit/website-audit-engine.ts` (has PageSpeed Insights support the Express engine lacks: port it, then delete), `lib/ai/llm-gateway.ts` (move to Express in Increment 8), `components/maps/LiveInteractiveMap.tsx` (no longer used by Map Explorer). Their tests still run.
 - Playwright specs still use the removed demo account (Increment 9).
@@ -52,7 +52,7 @@ Still to do in Increment 3:
 - **Where Express is hosted** (today: Catalyst AppSail via `catalyst.json`). Nothing is deployed without approval.
 
 ## Next concrete action
-Close Increment 3 (campaigns decision, notifications) and start Increment 4 (discover → audit → qualify → convert slice, with a Places key).
+Close Increment 3 (notifications) and start Increment 4 (discover → audit → qualify → convert slice, with a Places key).
 
 Local run without Supabase: set `DATABASE_URL=pglite:./.data/agencyos` in `backend/.env` (the migrations are applied automatically).
 

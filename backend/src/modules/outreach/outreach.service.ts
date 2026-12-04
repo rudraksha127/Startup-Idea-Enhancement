@@ -227,8 +227,8 @@ export class OutreachService {
     const id = newId("msg");
     await db.query(
       `insert into public.outreach_messages
-         (message_id, campaign_id, lead_id, organization_id, channel, subject, body, status, recipient, created_by)
-       values ($1, null, $2, $3, $4, $5, $6, 'Draft', $7, $8)`,
+         (message_id, lead_id, organization_id, channel, subject, body, status, recipient, created_by)
+       values ($1, $2, $3, $4, $5, $6, 'Draft', $7, $8)`,
       [
         id,
         lead.leadId,

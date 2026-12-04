@@ -180,7 +180,7 @@ AgencyOS never sends. Every forward step re-checks the opt-out list (409 `SUPPRE
 - `POST /outreach/messages/:id/send` → 501 `SENDING_NOT_AVAILABLE`.
 - `GET /outreach/replies`.
 - `GET /outreach/suppressions`; `POST /outreach/suppressions` `{ value, reason? }` (email or phone, normalised; 201 added / 200 already listed); `DELETE /outreach/suppressions/:id` (owner/admin, audit-logged).
-- `POST /campaigns/messages` → 410 `MOVED` (it created unchecked messages).
+- `/campaigns` was removed on 4 Dec 2026 (campaigns dropped); requests get 404.
 
 ### 3.7 Analytics (Express `/api/v1/analytics/overview?range=30d|90d|12m|all`)
 Returns `kpis{totalLeads, leadsAdded, won, lost, winRate|null, messagesSent, replyRate|null, activeProjects}`, `funnel[]`, `leadsByStage`, `movements`, `sources[]` (with win rate), `categories[]`, `cities[]`, `outreach{drafted, awaitingApproval, approved, sent, replied, positiveReplies, replyRate, optOuts}`, `channelPerformance[]`, `revenue{paid[], outstanding[], chartCurrency, monthly[12], topClients[]}` (per currency), `projects{active, onHold, completed, cancelled, activeBudget}`. All from stored rows; no MRR/ARR.

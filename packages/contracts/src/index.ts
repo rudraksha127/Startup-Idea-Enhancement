@@ -165,24 +165,6 @@ export interface AgentRunLogDTO {
   timestamp: string;
 }
 
-// 7. Outreach DTOs
-export interface OutreachCampaignDTO {
-  id: string;
-  organizationId: string;
-  name: string;
-  channel: "Email" | "WhatsApp" | "Multi-channel";
-  status: "Active" | "Paused" | "Completed" | "Draft";
-  leadsTargeted: number;
-  sentCount: number;
-  openedCount: number;
-  repliedCount: number;
-  convertedCount: number;
-  templateSubject: string;
-  dryRunMode: boolean;
-  createdAt: string;
-  updatedAt: string;
-}
-
 // 8. Analytics & Metrics DTOs
 export interface DashboardMetricsDTO {
   totalLeads: number;

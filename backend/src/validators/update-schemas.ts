@@ -32,17 +32,5 @@ export const ProjectUpdateSchema = z
   })
   .strip();
 
-export const CampaignUpdateSchema = z
-  .object({
-    name: z.string().trim().min(1).max(200).optional(),
-    service: optionalText(200),
-    channel: z.enum(["Email", "WhatsApp", "Multi-channel"]).optional(),
-    audience: optionalText(500),
-    status: z.enum(["Draft", "Pending_Approval", "Active", "Paused", "Completed"]).optional(),
-    templateSubject: optionalText(300),
-  })
-  .strip();
-
 export type ClientUpdate = z.infer<typeof ClientUpdateSchema>;
 export type ProjectUpdate = z.infer<typeof ProjectUpdateSchema>;
-export type CampaignUpdate = z.infer<typeof CampaignUpdateSchema>;

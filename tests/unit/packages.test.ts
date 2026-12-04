@@ -2,7 +2,6 @@ import { describe, it, expect } from "vitest";
 import {
   createClientSchema,
   createProjectSchema,
-  createCampaignSchema,
   updateSettingsSchema,
 } from "@agencyos/validation";
 import {
@@ -58,18 +57,6 @@ describe("Shared Packages (@agencyos/*)", () => {
         email: "not-an-email",
       });
       expect(invalid.success).toBe(false);
-    });
-
-    it("validates campaign creation payload with default dryRunMode", () => {
-      const valid = createCampaignSchema.safeParse({
-        name: "Indore Cafes Sprint",
-        channel: "Email",
-        templateSubject: "Modern website for cafe",
-      });
-      expect(valid.success).toBe(true);
-      if (valid.success) {
-        expect(valid.data.dryRunMode).toBe(true);
-      }
     });
 
     it("validates workspace settings update schema", () => {

@@ -11,7 +11,6 @@ import { ENV } from "../../backend/src/config/env.js";
 import { LeadsRepository } from "../../backend/src/repositories/leads.repository.js";
 import { ClientsRepository } from "../../backend/src/repositories/clients.repository.js";
 import { ProjectsRepository } from "../../backend/src/repositories/projects.repository.js";
-import { CampaignsRepository } from "../../backend/src/repositories/campaigns.repository.js";
 import { OrganizationsRepository } from "../../backend/src/repositories/organizations.repository.js";
 
 const stamp = Date.now();
@@ -126,32 +125,6 @@ describe("PATCH mass assignment (S6)", () => {
     expect(stored?.progress).toBe(50);
     expect(stored?.clientId).toBe("cli_real");
     expect(stored?.amountPaid).toBe(0);
-  });
-
-  it("strips send counters and the dry-run switch from a campaign PATCH", async () => {
-    const campaign = await CampaignsRepository.create({
-      campaignId: `cmp_scope_${stamp}`,
-      organizationId: ORG_A,
-      name: "Campaign A",
-      service: "web",
-      channel: "Email",
-      audience: "clinics",
-      status: "Draft",
-      sentCount: 0,
-      openRate: 0,
-      replyRate: 0,
-      meetingCount: 0,
-      dryRunMode: true,
-    });
-    const res = await request(app)
-      .patch(`/api/v1/campaigns/${campaign.campaignId}`)
-      .set("Authorization", auth(ORG_A))
-      .send({ name: "Campaign A2", sentCount: 5000, replyRate: 99, dryRunMode: false });
-    expect(res.status).toBe(200);
-    const stored = await CampaignsRepository.findById(campaign.campaignId, ORG_A);
-    expect(stored?.name).toBe("Campaign A2");
-    expect(stored?.sentCount).toBe(0);
-    expect(stored?.dryRunMode).toBe(true);
   });
 
   it("another tenant cannot PATCH the client at all", async () => {

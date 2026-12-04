@@ -95,33 +95,9 @@ export interface LeadNoteRecord {
   createdAt: string;
 }
 
-export interface CampaignRecord {
-  ROWID?: string;
-  campaignId: string;
-  organizationId: string;
-  name: string;
-  service: string;
-  channel: "Email" | "WhatsApp" | "Multi-channel";
-  audience: string;
-  status: "Draft" | "Pending_Approval" | "Active" | "Paused" | "Completed";
-  sentCount: number;
-  openRate: number;
-  replyRate: number;
-  meetingCount: number;
-  leadsTargeted?: number;
-  openedCount?: number;
-  repliedCount?: number;
-  convertedCount?: number;
-  templateSubject?: string;
-  dryRunMode?: boolean;
-  createdAt: string;
-  updatedAt: string;
-}
-
 export interface OutreachMessageRecord {
   ROWID?: string;
   messageId: string;
-  campaignId?: string | null;
   leadId: string;
   organizationId: string;
   channel: string;
