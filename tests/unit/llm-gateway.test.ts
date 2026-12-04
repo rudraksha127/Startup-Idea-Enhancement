@@ -92,15 +92,15 @@ describe("LLM Gateway, Prompt Hygiene & Agent Idempotency", () => {
     const idempotencyKey = `key_${Date.now()}`;
     const [first, second] = await Promise.all([
       AgentOrchestrator.dispatchRun({
-        agentId: "market-research",
+        agentId: "lead-qualification",
         organizationId: orgId,
-        inputPayload: { industry: "Cafes", location: "Indore" },
+        inputPayload: { businessName: "Cafe Mocha", hasWebsite: false },
         idempotencyKey,
       }),
       AgentOrchestrator.dispatchRun({
-        agentId: "market-research",
+        agentId: "lead-qualification",
         organizationId: orgId,
-        inputPayload: { industry: "Cafes", location: "Indore" },
+        inputPayload: { businessName: "Cafe Mocha", hasWebsite: false },
         idempotencyKey,
       }),
     ]);

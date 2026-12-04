@@ -5,6 +5,7 @@
  */
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import request from "supertest";
+import { z } from "zod";
 import jwt from "jsonwebtoken";
 import { app } from "../../backend/src/app.js";
 import { ENV } from "../../backend/src/config/env.js";
@@ -16,7 +17,26 @@ import { AgentOrchestrator } from "../../backend/src/modules/agents/agent-orches
 const stamp = Date.now();
 const ORG = `org_approve_${stamp}`;
 const OTHER = `org_approve_other_${stamp}`;
-const AGENT = "outreach-strategy"; // requiresApproval: true
+// The built-in supervised agents are placeholders and refuse to run (AGENT_NOT_IMPLEMENTED), so the
+// approval mechanics are exercised with a registered agent whose execute() is real and observable.
+const AGENT = "test-supervised-agent";
+AgentOrchestrator.registerAgent({
+  id: AGENT,
+  name: "Test Supervised Agent",
+  category: "Test",
+  version: "1.0.0",
+  description: "Test only",
+  role: "Test only",
+  defaultModel: "none",
+  autonomyLevel: "Supervised",
+  requiresApproval: true,
+  tools: [],
+  inputSchema: z.object({ leadName: z.string(), businessName: z.string(), channel: z.enum(["Email", "WhatsApp"]).default("Email") }),
+  outputSchema: z.object({ summary: z.string() }),
+  execute: async (input: { leadName: string; businessName: string; channel: string }) => ({
+    summary: `${input.channel} draft for ${input.leadName} at ${input.businessName}`,
+  }),
+});
 
 function bearer(orgId: string, userId: string, role = "Founder") {
   return `Bearer ${jwt.sign({ userId, email: "a@b.io", name: "A", role, organizationId: orgId }, ENV.JWT_SECRET, {
@@ -68,6 +88,7 @@ describe("agent run approval", () => {
     expect(ok.body.status).toBe("COMPLETED");
     expect(ok.body.agentId).toBe(AGENT);
     expect(ok.body.outputPayload.approvedBy).toBe(`usr_owner_${stamp}`);
+    expect(ok.body.outputPayload.summary).toBe("Email draft for Asha at Asha Dental");
 
     const stored = await AgentsRepository.findExecution(runId, ORG);
     expect(stored?.status).toBe("COMPLETED");
@@ -131,5 +152,19 @@ describe("credits (S10)", () => {
     vi.spyOn(def, "execute").mockRejectedValueOnce(new Error("provider down"));
     await request(app).post(`/api/v1/agents/runs/${runId}/approve`).set("Authorization", owner).send({});
     expect((await OrganizationsRepository.findById(ORG))!.credits).toBe(before + 1);
+  });
+});
+
+describe("placeholder agents", () => {
+  it("refuse to run instead of returning invented output, and charge nothing", async () => {
+    const before = (await OrganizationsRepository.findById(ORG))!.credits;
+    const res = await request(app)
+      .post("/api/v1/agents/outreach-strategy/run")
+      .set("Authorization", owner)
+      .send({ leadName: "Asha", businessName: "Asha Dental", channel: "Email" });
+    expect(res.status).toBe(501);
+    expect(res.body.code).toBe("AGENT_NOT_IMPLEMENTED");
+    expect(res.body.outputPayload).toBeUndefined();
+    expect((await OrganizationsRepository.findById(ORG))!.credits).toBe(before);
   });
 });

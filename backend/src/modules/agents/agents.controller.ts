@@ -21,12 +21,8 @@ export class AgentsController {
 
   static updateAgent = async (req: Request, res: Response) => {
     const orgId = await resolveOrgId(req);
-    const id = extractId(req.params.id);
-    const agent = await AgentsService.updateAgent(id, req.body, orgId);
-    if (!agent) {
-      return res.status(404).json({ error: "Agent configuration not found" });
-    }
-    return res.status(200).json({ success: true, agent });
+    await AgentsService.updateAgent(extractId(req.params.id), req.body, orgId);
+    return res.status(501).end();
   };
 
   static runAgent = async (req: Request, res: Response) => {

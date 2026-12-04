@@ -62,52 +62,48 @@ describe("13 Canonical AI Agents & Orchestrator", () => {
     }
   });
 
-  it("dispatches autonomous Market Research Agent and returns structured opportunity output", async () => {
-    const result = await AgentOrchestrator.dispatchRun({
-      agentId: "market-research",
-      organizationId: "test-org-1",
-      inputPayload: {
-        industry: "Independent Bakeries",
-        location: "Indore, MP",
-      },
-    });
-
-    expect(result.status).toBe("COMPLETED");
-    expect(result.requiresApproval).toBe(false);
-    expect(result.outputPayload?.industry).toBe("Independent Bakeries");
-    expect(result.outputPayload?.marketOpportunityScore).toBeGreaterThan(0);
-    expect(result.tokensUsed).toBeGreaterThan(0);
-    expect(result.logs.length).toBeGreaterThan(0);
+  it("refuses placeholder agents (market research, proposal, website audit) instead of returning invented output", async () => {
+    for (const [agentId, inputPayload] of [
+      ["market-research", { industry: "Independent Bakeries", location: "Indore, MP" }],
+      ["proposal-scope", { clientName: "Spice Junction Bistro", packageTier: "Growth" }],
+      ["website-audit", { url: "https://theurbankitchen.in" }],
+    ] as const) {
+      await expect(AgentOrchestrator.dispatchRun({ agentId, organizationId: "test-org-1", inputPayload })).rejects.toMatchObject({
+        status: 501,
+        code: "AGENT_NOT_IMPLEMENTED",
+      });
+    }
   });
 
-  it("enforces human approval gate for Supervised Proposal and Scope Agent", async () => {
+  it("scores a lead only from what it is given and lists what is unknown", async () => {
     const result = await AgentOrchestrator.dispatchRun({
-      agentId: "proposal-scope",
+      agentId: "lead-qualification",
       organizationId: "test-org-1",
-      inputPayload: {
-        clientName: "Spice Junction Bistro",
-        packageTier: "Growth",
-      },
+      inputPayload: { businessName: "Sharma Dental", hasWebsite: false },
+    });
+    expect(result.status).toBe("COMPLETED");
+    expect(result.outputPayload).toMatchObject({
+      leadScore: 50,
+      scoreBreakdown: { websiteOpportunity: 50, reputationWeight: 0 },
+      unknowns: ["Google rating", "Review count"],
     });
 
-    expect(result.status).toBe("AWAITING_APPROVAL");
-    expect(result.requiresApproval).toBe(true);
-    expect(result.outputPayload?.requiresApproval).toBe(true);
+    const known = await AgentOrchestrator.dispatchRun({
+      agentId: "lead-qualification",
+      organizationId: "test-org-1",
+      inputPayload: { businessName: "Sharma Dental", hasWebsite: true, websiteScore: 40, rating: 4.5, reviewsCount: 80 },
+    });
+    expect(known.outputPayload).toMatchObject({ leadScore: 30 + 25 + 10, qualificationTier: "Tier 2 (Warm)", unknowns: [] });
   });
 
-  it("executes Website Audit Agent and classifies technical issues", async () => {
-    const result = await AgentOrchestrator.dispatchRun({
-      agentId: "website-audit",
-      organizationId: "test-org-1",
-      inputPayload: {
-        url: "https://theurbankitchen.in",
-      },
-    });
-
-    expect(result.status).toBe("COMPLETED");
-    expect(result.outputPayload?.url).toBe("https://theurbankitchen.in");
-    expect(result.outputPayload?.overallScore).toBeDefined();
-    expect(Array.isArray(result.outputPayload?.detectedIssues)).toBe(true);
+  it("classifies replies by explicit keyword rules and says when none matched", async () => {
+    const run = (replyText: string) =>
+      AgentOrchestrator.dispatchRun({ agentId: "reply-classification", organizationId: "test-org-1", inputPayload: { replyText } });
+    expect((await run("Please stop emailing us")).outputPayload).toMatchObject({ category: "Not Interested / Opt-Out", requiresOptOut: true });
+    expect((await run("What would this cost?")).outputPayload).toMatchObject({ category: "Pricing Question", matchedRule: "cost" });
+    expect((await run("Can we talk tomorrow?")).outputPayload).toMatchObject({ category: "Meeting Request" });
+    expect((await run("Thanks, noted.")).outputPayload).toMatchObject({ category: "Unclassified", matchedRule: null });
+    await expect(run("")).rejects.toMatchObject({ status: 400 });
   });
 
   it("GET /api/v1/agents returns all 13 system agents via REST API", async () => {
@@ -117,6 +113,8 @@ describe("13 Canonical AI Agents & Orchestrator", () => {
     expect(res.status).toBe(200);
     expect(res.body.agents).toBeDefined();
     expect(res.body.agents.length).toBe(13);
+    const available = res.body.agents.filter((a: { available: boolean }) => a.available).map((a: { agentId: string }) => a.agentId);
+    expect(available.sort()).toEqual(["lead-qualification", "reply-classification"]);
   });
 });
 

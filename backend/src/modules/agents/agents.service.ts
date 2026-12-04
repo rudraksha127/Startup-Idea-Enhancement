@@ -1,5 +1,5 @@
 import { AgentOrchestrator, ExecutionResult } from "./agent-orchestrator.js";
-import { AgentsRepository } from "../../repositories/agents.repository.js";
+import { HttpError } from "../../common/http-error.js";
 
 export class AgentsService {
   static async getAgents(orgId: string) {
@@ -7,28 +7,13 @@ export class AgentsService {
   }
 
   static async getAgentById(id: string, orgId: string) {
-    const canonical = AgentOrchestrator.getAgentDefinition(id);
-    if (canonical) {
-      return {
-        _id: canonical.id,
-        agentId: canonical.id,
-        name: canonical.name,
-        category: canonical.category,
-        role: canonical.role,
-        status: "Active",
-        autonomyLevel: canonical.autonomyLevel,
-        requiresApproval: canonical.requiresApproval,
-        model: canonical.defaultModel,
-        version: canonical.version,
-        tools: canonical.tools,
-        description: canonical.description,
-      };
-    }
-    return null;
+    const agents = await AgentOrchestrator.syncOrganizationAgents(orgId);
+    return agents.find((a) => a.agentId === id) ?? null;
   }
 
-  static async updateAgent(id: string, data: Record<string, any>, orgId: string) {
-    return { _id: id, ...data };
+  /** Per-organization agent settings are not stored yet; refuse instead of echoing the body back. */
+  static async updateAgent(_id: string, _data: Record<string, any>, _orgId: string): Promise<never> {
+    throw new HttpError(501, "Agent settings can't be changed yet.", "NOT_IMPLEMENTED");
   }
 
   static async runAgent(

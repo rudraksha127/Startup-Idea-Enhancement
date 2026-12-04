@@ -1,4 +1,12 @@
 import { z } from "zod";
+import { OPT_OUT_PATTERN } from "../../outreach/outreach.service.js";
+
+/**
+ * Agents whose execute() computes its output from the input with fixed, explainable rules.
+ * Every other agent below still returns placeholder text and is refused at run time
+ * (AGENT_NOT_IMPLEMENTED) rather than presenting invented output as work.
+ */
+export const IMPLEMENTED_AGENT_IDS: ReadonlySet<string> = new Set(["lead-qualification", "reply-classification"]);
 
 export interface AgentTool {
   name: string;
@@ -274,12 +282,14 @@ export const CANONICAL_AGENTS: AgentDefinition[] = [
       },
     ],
     inputSchema: z.object({
-      businessName: z.string(),
-      category: z.string(),
-      rating: z.number().default(4.2),
-      reviewsCount: z.number().default(150),
-      hasWebsite: z.boolean().default(true),
-      websiteScore: z.number().default(50),
+      businessName: z.string().trim().min(1),
+      category: z.string().trim().optional(),
+      /** Google rating, if known. Unknown is not guessed. */
+      rating: z.number().min(0).max(5).nullable().optional(),
+      reviewsCount: z.number().int().min(0).nullable().optional(),
+      hasWebsite: z.boolean(),
+      /** 0-100 from a real audit of the site, if one was run. */
+      websiteScore: z.number().min(0).max(100).nullable().optional(),
     }),
     outputSchema: z.object({
       leadScore: z.number(),
@@ -287,32 +297,52 @@ export const CANONICAL_AGENTS: AgentDefinition[] = [
       scoreBreakdown: z.object({
         websiteOpportunity: z.number(),
         reputationWeight: z.number(),
-        marketDemand: z.number(),
       }),
-      reasoning: z.string(),
+      reasons: z.array(z.string()),
+      unknowns: z.array(z.string()),
     }),
     execute: async (input, ctx) => {
-      ctx.log("info", `Scoring lead ${input.businessName} based on multi-factor rules`);
-      // Lower website score = higher modernization opportunity
-      const websiteOpp = input.hasWebsite ? Math.round((100 - input.websiteScore) * 0.45) : 45;
-      const repWeight = Math.min(30, Math.round((input.reviewsCount / 100) * 10) + (input.rating > 4.0 ? 15 : 5));
-      const marketDemand = 20;
-      const totalScore = Math.min(99, Math.max(30, websiteOpp + repWeight + marketDemand));
+      ctx.log("info", `Scoring ${input.businessName} with fixed rules (no AI model involved)`);
+      const reasons: string[] = [];
+      const unknowns: string[] = [];
 
-      let tier: "Tier 1 (Hot)" | "Tier 2 (Warm)" | "Tier 3 (Nurture)" | "Unqualified" = "Tier 2 (Warm)";
-      if (totalScore >= 80) tier = "Tier 1 (Hot)";
-      else if (totalScore < 60) tier = "Tier 3 (Nurture)";
+      // Website opportunity (max 50): no website, or a poorly scoring one, is the opening.
+      let websiteOpp: number;
+      if (!input.hasWebsite) {
+        websiteOpp = 50;
+        reasons.push("No website: +50");
+      } else if (typeof input.websiteScore === "number") {
+        websiteOpp = Math.round((100 - input.websiteScore) * 0.5);
+        reasons.push(`Website audit score ${input.websiteScore}/100: +${websiteOpp}`);
+      } else {
+        websiteOpp = 0;
+        unknowns.push("Website quality (run an audit to score it)");
+      }
 
-      ctx.log("info", `Calculated score ${totalScore}/100 [${tier}]`);
+      // Reputation (max 50): an established business can pay. Unknown counts as 0, not as average.
+      let repWeight = 0;
+      if (typeof input.rating === "number") {
+        const r = input.rating >= 4.0 ? 25 : input.rating >= 3.0 ? 10 : 0;
+        repWeight += r;
+        reasons.push(`Rating ${input.rating}: +${r}`);
+      } else unknowns.push("Google rating");
+      if (typeof input.reviewsCount === "number") {
+        const v = Math.min(25, Math.round(input.reviewsCount / 8));
+        repWeight += v;
+        reasons.push(`${input.reviewsCount} reviews: +${v}`);
+      } else unknowns.push("Review count");
+
+      const totalScore = Math.min(100, websiteOpp + repWeight);
+      const tier =
+        totalScore >= 70 ? "Tier 1 (Hot)" : totalScore >= 45 ? "Tier 2 (Warm)" : totalScore >= 20 ? "Tier 3 (Nurture)" : "Unqualified";
+
+      ctx.log("info", `Score ${totalScore}/100 (${tier})${unknowns.length ? `; unknown: ${unknowns.join(", ")}` : ""}`);
       return {
         leadScore: totalScore,
         qualificationTier: tier,
-        scoreBreakdown: {
-          websiteOpportunity: websiteOpp,
-          reputationWeight: repWeight,
-          marketDemand,
-        },
-        reasoning: `Strong reputation (${input.rating}★, ${input.reviewsCount} reviews) coupled with high digital modernization gap makes this prospect ideal for a direct website redesign pitch.`,
+        scoreBreakdown: { websiteOpportunity: websiteOpp, reputationWeight: repWeight },
+        reasons,
+        unknowns,
       };
     },
   },
@@ -380,46 +410,34 @@ export const CANONICAL_AGENTS: AgentDefinition[] = [
       },
     ],
     inputSchema: z.object({
-      replyText: z.string().default("Sounds interesting, what is your pricing? Can we talk Thursday at 3 PM?"),
+      replyText: z.string().trim().min(1, "Paste the reply text"),
       senderEmail: z.string().optional(),
     }),
     outputSchema: z.object({
-      category: z.enum(["Meeting Request", "Positive Interest", "Pricing Question", "Not Interested / Opt-Out", "Out of Office", "Complaint"]),
-      sentiment: z.enum(["Positive", "Neutral", "Negative"]),
+      category: z.enum(["Meeting Request", "Pricing Question", "Not Interested / Opt-Out", "Out of Office", "Unclassified"]),
       requiresOptOut: z.boolean(),
       recommendedAction: z.string(),
-      confidence: z.number(),
+      matchedRule: z.string().nullable(),
     }),
     execute: async (input, ctx) => {
-      ctx.log("info", "Classifying incoming reply text against intent taxonomy");
-      const text = input.replyText.toLowerCase();
-      if (text.includes("unsubscribe") || text.includes("remove") || text.includes("stop")) {
-        ctx.log("warn", "Regulatory opt-out detected: adding to suppression list immediately");
-        return {
-          category: "Not Interested / Opt-Out",
-          sentiment: "Negative",
-          requiresOptOut: true,
-          recommendedAction: "Add email to global suppression list and cease outreach.",
-          confidence: 0.99,
-        };
+      ctx.log("info", "Classifying the reply with keyword rules (no AI model involved)");
+      const text = input.replyText;
+      const rules: Array<{ category: "Meeting Request" | "Pricing Question" | "Not Interested / Opt-Out" | "Out of Office"; pattern: RegExp; action: string }> = [
+        { category: "Not Interested / Opt-Out", pattern: OPT_OUT_PATTERN, action: "Add the sender to the opt-out list and stop contacting them." },
+        { category: "Not Interested / Opt-Out", pattern: /\bnot\s+interested\b|\bno\s+thanks?\b/i, action: "Mark the lead Lost; do not follow up." },
+        { category: "Out of Office", pattern: /\bout\s+of\s+(the\s+)?office\b|\bon\s+leave\b|\bauto-?reply\b/i, action: "Follow up after they are back." },
+        { category: "Meeting Request", pattern: /\b(call|meet|meeting|talk|discuss|schedule)\b/i, action: "Reply with times that suit you and move the lead to Meeting." },
+        { category: "Pricing Question", pattern: /\b(price|pricing|cost|charges?|quote|rates?|budget|kitna)\b/i, action: "Reply with your package prices." },
+      ];
+      for (const r of rules) {
+        const m = text.match(r.pattern);
+        if (m) {
+          ctx.log("info", `Matched "${m[0].trim()}" -> ${r.category}`);
+          return { category: r.category, requiresOptOut: r.pattern === OPT_OUT_PATTERN, recommendedAction: r.action, matchedRule: m[0].trim() };
+        }
       }
-      if (text.includes("talk") || text.includes("meeting") || text.includes("call") || text.includes("thursday")) {
-        ctx.log("info", "Meeting intent detected: invoking Meeting Coordination Agent draft");
-        return {
-          category: "Meeting Request",
-          sentiment: "Positive",
-          requiresOptOut: false,
-          recommendedAction: "Dispatch calendar scheduling link and create Calendar draft.",
-          confidence: 0.95,
-        };
-      }
-      return {
-        category: "Positive Interest",
-        sentiment: "Positive",
-        requiresOptOut: false,
-        recommendedAction: "Send portfolio case studies and tier pricing breakdown.",
-        confidence: 0.89,
-      };
+      ctx.log("info", "No rule matched; read it yourself");
+      return { category: "Unclassified", requiresOptOut: false, recommendedAction: "Read the reply and decide.", matchedRule: null };
     },
   },
 

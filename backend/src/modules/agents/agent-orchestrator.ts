@@ -1,4 +1,4 @@
-import { CANONICAL_AGENTS, getCanonicalAgent, AgentDefinition } from "./definitions/index.js";
+import { CANONICAL_AGENTS, getCanonicalAgent, AgentDefinition, IMPLEMENTED_AGENT_IDS } from "./definitions/index.js";
 import { AgentsRepository } from "../../repositories/agents.repository.js";
 import { OrganizationsRepository } from "../../repositories/organizations.repository.js";
 import { AuditLogsRepository } from "../../repositories/audit-logs.repository.js";
@@ -47,6 +47,29 @@ export interface ExecutionResult {
 export class AgentOrchestrator {
   private static registeredAgents: Map<string, AgentDefinition> = new Map();
   private static idempotencyCache: Map<string, Promise<ExecutionResult>> = new Map();
+  /** Agents registered at run time (with their own real execute), in addition to IMPLEMENTED_AGENT_IDS. */
+  private static extraImplemented: Set<string> = new Set();
+
+  /** Registers an agent whose execute() does real work. Used by tests and future modules. */
+  static registerAgent(def: AgentDefinition) {
+    if (this.registeredAgents.size === 0) this.initialize();
+    this.registeredAgents.set(def.id, def);
+    this.extraImplemented.add(def.id);
+  }
+
+  static isImplemented(agentId: string): boolean {
+    return IMPLEMENTED_AGENT_IDS.has(agentId) || this.extraImplemented.has(agentId);
+  }
+
+  private static assertImplemented(agentDef: AgentDefinition) {
+    if (!this.isImplemented(agentDef.id)) {
+      throw new HttpError(
+        501,
+        `${agentDef.name} is not built yet: it would only return placeholder text, so it does not run.`,
+        "AGENT_NOT_IMPLEMENTED"
+      );
+    }
+  }
 
   static initialize() {
     CANONICAL_AGENTS.forEach((agent) => {
@@ -68,23 +91,24 @@ export class AgentOrchestrator {
     return this.registeredAgents.get(agentId) || getCanonicalAgent(agentId);
   }
 
-  /**
-   * Syncs the canonical 13 agents into Zoho Catalyst for the given organization if missing.
-   */
-  static async syncOrganizationAgents(orgId: string): Promise<any[]> {
-    return CANONICAL_AGENTS.map((agent) => ({
-      _id: agent.id,
-      agentId: agent.id,
-      name: agent.name,
-      category: agent.category,
-      role: agent.role,
-      status: "Active",
-      autonomyLevel: agent.autonomyLevel,
-      requiresApproval: agent.requiresApproval,
-      model: agent.defaultModel,
-      version: agent.version,
-      toolsCount: agent.tools.length,
-    }));
+  /** The agent catalogue, with whether each one actually runs. Nothing here is per-organization yet. */
+  static async syncOrganizationAgents(_orgId: string): Promise<any[]> {
+    return this.getRegisteredAgents().map((agent) => {
+      const available = this.isImplemented(agent.id);
+      return {
+        agentId: agent.id,
+        name: agent.name,
+        category: agent.category,
+        role: agent.role,
+        description: agent.description,
+        available,
+        status: available ? "Available" : "Not built yet",
+        engine: available ? "Fixed rules (no AI model)" : null,
+        requiresApproval: agent.requiresApproval,
+        autonomyLevel: agent.autonomyLevel,
+        version: agent.version,
+      };
+    });
   }
 
   /**
@@ -127,6 +151,7 @@ export class AgentOrchestrator {
     if (!agentDef) {
       throw new HttpError(404, `AGENT_NOT_FOUND: Unknown agent '${req.agentId}'`, "AGENT_NOT_FOUND");
     }
+    this.assertImplemented(agentDef);
 
     addStatusTransition("QUEUED", "Execution slot allocated");
     addLog("info", `Enqueued ${agentDef.name} [v${agentDef.version}] for execution`);
@@ -215,7 +240,7 @@ export class AgentOrchestrator {
 
     const durationMs = Date.now() - startTime;
     const tokensUsed = estimateTokens(JSON.stringify(validatedInput) + JSON.stringify(outputResult));
-    const costEstimatedUsd = 0; // $0 external API spend on deterministic execution
+    const costEstimatedUsd = 0; // rule-based agents call no paid model
 
     await AgentsRepository.logExecution({
       executionId: runId,
@@ -267,6 +292,7 @@ export class AgentOrchestrator {
 
     const agentDef = this.getAgentDefinition(run.agentId);
     if (!agentDef) throw new HttpError(409, `Agent '${run.agentId}' is no longer registered`, "AGENT_NOT_FOUND");
+    this.assertImplemented(agentDef);
 
     let validatedInput: any;
     try {
@@ -334,21 +360,25 @@ export class AgentOrchestrator {
     };
   }
 
-  /**
-   * Returns run history for a given agent or organization from Zoho Catalyst.
-   */
-  static async getRunHistory(orgId: string, agentId?: string, limit = 20) {
+  /** Stored runs for the organization (optionally one agent), newest first, as recorded. */
+  static async getRunHistory(orgId: string, agentId?: string, limit = 50) {
     const executions = await AgentsRepository.findExecutions(orgId, agentId);
+    const parse = (json?: string) => {
+      try {
+        return json ? JSON.parse(json) : null;
+      } catch {
+        return null;
+      }
+    };
     return executions.slice(0, limit).map((e) => ({
       runId: e.executionId,
       agentId: e.agentId,
-      agentName: e.agentId,
-      status: e.status,
-      tokensUsed: e.tokenCount,
+      agentName: this.getAgentDefinition(e.agentId)?.name ?? e.agentId,
+      status: e.status === "PAUSED" ? "AWAITING_APPROVAL" : e.status,
+      input: parse(e.inputJson),
+      output: parse(e.outputJson),
       durationMs: e.latencyMs,
-      costEstimatedUsd: (e.tokenCount / 1000000) * 0.15,
       createdAt: e.createdAt,
-      logs: [{ timestamp: e.createdAt, level: "info", message: "Execution completed" }],
     }));
   }
 }
