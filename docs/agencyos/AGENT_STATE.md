@@ -29,29 +29,30 @@ The plan is in [IMPLEMENTATION_ROADMAP.md](IMPLEMENTATION_ROADMAP.md).
 | 0 — foundation commit and state docs | DONE | `9dec964` (schema, config, 15 tests), `de92cd9` (docs) |
 | 1 — critical security fixes | DONE (S1–S9) | `a26b435` S1, `7e0d374` S2, `24f3788` S3/S4, `6a77661` S5/S6, `9e54de0` S7, `7906123` S8, `4c71381` S9 — see [SECURITY_ASSESSMENT.md](SECURITY_ASSESSMENT.md) |
 | 2 — real persistence | DONE (verified on PGlite; Supabase BLOCKED) | `adff2c9` SqlExecutor + fail-closed `DATABASE_URL`; `57adca8` orgs/users + atomic credits (S10); `c416f8b` leads; `c522972` clients/projects/invoices; `d3d952f` all remaining repositories, Catalyst + SDK + supabase-js removed; `f919cc5` durable Stripe webhook de-duplication |
-| 3 — one API path from the UI | IN PROGRESS | `915595d` leads (stages, dedupe, notes, CSV, idempotent convert); `c0c495e` leads UI; `751ddbe` dashboard; `d33f8b1`/`861973e` clients, projects, billing; `019e568`/`29e97b1` settings, team invites, service packages, integrations; Inc 3.8 outreach workflow + opt-out list + analytics (this commit) |
+| 3 — one API path from the UI | IN PROGRESS | `915595d` leads (stages, dedupe, notes, CSV, idempotent convert); `c0c495e` leads UI; `751ddbe` dashboard; `d33f8b1`/`861973e` clients, projects, billing; `019e568`/`29e97b1` settings, team invites, service packages, integrations; `ba809af` outreach workflow + opt-out list + analytics; Inc 3.9 Map Explorer live-only, agents honest, audits/search on Express, Mongo removed (this commit) |
 | 4 — discover → convert slice | PENDING | — |
 
 ## Last verified test run
-4 Dec 2026, Inc 3.8 (outreach + analytics):
-- `npx vitest run` → **34 files, 252/252 passed**
-- `npx eslint frontend/src` → exit 0; `npm run typecheck:all` → exit 0 (after `next build` regenerates `.next/types`)
+4 Dec 2026, Inc 3.9 (Map Explorer, agents, audits/search, Mongo removal):
+- `npx vitest run` → **35 files, 257/257 passed**
+- `npx eslint frontend/src` → exit 0; `npm run typecheck:all` → exit 0
 - `npm run build:api` and `npm run build:frontend` → exit 0
-- Browser (local Express + PGlite, test account): lead → draft from the lead page → submit → approve → "I sent it" → a "please stop" reply moved the contact onto the opt-out list; analytics matched the stored rows.
+- Browser (local Express + PGlite, test account): Map Explorer shows "Business search is off: no Google Places API key" and the API returns 503 `PLACES_NOT_CONFIGURED` (no sample results); lead scoring agent ran and stored its run (no website +50, rating +25, review count listed as unknown); Audits page lists leads with websites, and an unreachable site stored nothing; header search found the lead.
 
 Still to do in Increment 3:
-- Agents page and Map Explorer (the maps service still has a fake "sample directory" fallback).
-- Remaining Mongo-backed Next routes: `agents`, `agents/[id]/run`, `audits`, `search`, `health`; then delete `frontend/src/models`, `lib/db/mongodb`, seed data and the mongoose dependency.
 - Campaigns: the table and `/campaigns` API still carry stored counters; the UI no longer uses them. Decide whether campaigns become a grouping of outreach messages or are dropped.
+- Notifications (`/api/notifications`) are an empty in-memory list shared by the Next process; replace with a real per-organization feed or remove the bell.
+- The marketing landing page shows invented figures ("2,847 businesses found", "98% positive response rate", partner logos). Replace with true statements before anyone outside sees it.
+- Frontend leftovers not used by any page: `lib/audit/website-audit-engine.ts` (has PageSpeed Insights support the Express engine lacks: port it, then delete), `lib/ai/llm-gateway.ts` (move to Express in Increment 8), `components/maps/LiveInteractiveMap.tsx` (no longer used by Map Explorer). Their tests still run.
 - Playwright specs still use the removed demo account (Increment 9).
 
 ## Blocked (needs the founder)
 - **Supabase project and connection string** in the local `.env`. This is needed to verify against real Supabase. Until then, persistence is verified on PGlite only.
-- **API keys** for Google Places, Gemini, Claude and OpenAI. Until then, sample mode is shown and clearly labelled.
+- **API keys** for Google Places, Gemini, Claude and OpenAI. Until then, business search is off (clearly stated in the UI) and agents use fixed rules only.
 - **Where Express is hosted** (today: Catalyst AppSail via `catalyst.json`). Nothing is deployed without approval.
 
 ## Next concrete action
-Finish Increment 3: AI agents page (only real runs and approvals), Map Explorer (remove the fake sample-directory fallback; Places API only, clearly "not configured" without a key), then delete Mongo and the remaining mock data.
+Founder decision pending: how Map Explorer stores Google data when adding a lead (default now: place ID, name, type, city only). Then close Increment 3 (campaigns decision, notifications, landing-page figures) and start Increment 4 (discover → audit → qualify → convert slice, with a Places key).
 
 Local run without Supabase: set `DATABASE_URL=pglite:./.data/agencyos` in `backend/.env` (the migrations are applied automatically).
 

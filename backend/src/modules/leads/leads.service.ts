@@ -309,6 +309,12 @@ export class LeadsService {
   }
 
   /** Runs the real website audit and stores its measurements. Never changes the stage. */
+  /** Stored audits across the organization's leads, newest first. */
+  static async listAudits(orgId: string) {
+    const rows = await LeadsRepository.findRecentAudits(orgId, 50);
+    return rows.map((a) => ({ ...toAuditDto(a), leadId: a.leadId, businessName: a.businessName, website: a.website ?? null }));
+  }
+
   static async runLeadAudit(leadId: string, orgId: string) {
     const lead = await this.requireLead(leadId, orgId);
 

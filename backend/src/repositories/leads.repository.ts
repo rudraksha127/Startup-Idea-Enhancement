@@ -249,6 +249,22 @@ export class LeadsRepository {
     return fromRow<LeadAuditRecord>(rows[0]);
   }
 
+  /** The organization's most recent audits, newest first, with the audited lead's name and website. */
+  static async findRecentAudits(
+    orgId: string,
+    limit = 50,
+    q?: SqlExecutor
+  ): Promise<Array<LeadAuditRecord & { businessName: string; website: string | null }>> {
+    const db = q ?? (await getDb());
+    const { rows } = await db.query(
+      `select a.*, l.business_name, l.website from public.lead_audits a
+       join public.leads l on l.lead_id = a.lead_id and l.organization_id = a.organization_id
+       where a.organization_id = $1 order by a.created_at desc limit $2`,
+      [orgId, limit]
+    );
+    return rows.map((row) => fromRow<LeadAuditRecord & { businessName: string; website: string | null }>(row));
+  }
+
   static async getNotes(leadId: string, orgId: string, q?: SqlExecutor): Promise<LeadNoteRecord[]> {
     const db = q ?? (await getDb());
     const { rows } = await db.query(

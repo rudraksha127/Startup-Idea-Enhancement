@@ -1,461 +1,214 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import Image from "next/image";
 import Link from "next/link";
-import {
-  Search,
-  Globe,
-  Zap,
-  Smartphone,
-  ShieldCheck,
-  CheckCircle2,
-  AlertTriangle,
-  XCircle,
-  ExternalLink,
-  Plus,
-  Mail,
-  Download,
-  Loader2,
-  ArrowRight,
-  TrendingUp,
-  Clock,
-  Layers,
-  FileText,
-  Building,
-  RefreshCw,
-  Share2,
-} from "lucide-react";
-import { ScoreRing } from "@/features/lead-intelligence/components/score-ring";
+import { useCallback, useEffect, useState } from "react";
+import { AlertTriangle, CheckCircle2, Gauge, Loader2, Play, Search, XCircle } from "lucide-react";
+import { bodyError, formatDate, inputClass, labelClass, primaryButton } from "@/features/business/model";
+import { EmptyState, useNotice } from "@/features/business/ui";
 
-interface AuditResult {
-  id: string;
-  url: string;
+interface Issue {
+  type: "critical" | "warning" | "passed";
+  title: string;
+  detail: string;
+}
+
+interface Audit {
+  auditId: string;
+  leadId: string;
   businessName: string;
-  category: string;
-  location: string;
-  overallScore: number;
-  opportunityScore: number;
-  dataMode?: "live_pagespeed" | "live_html" | "no_website" | "unreachable";
-  detectedTech?: string[];
-  performanceScores: {
-    performance: number;
-    mobile: number;
-    seo: number;
-    accessibility: number;
-    security: number;
-  };
-  metrics: {
-    lcp: string;
-    fcp: string;
-    ttfb: string;
-    cls: string;
-  };
-  findings: {
-    title: string;
-    severity: "High" | "Medium" | "Low";
-    description: string;
-    impact: string;
-  }[];
+  website: string | null;
+  performanceScore: number;
+  seoScore: number;
+  accessibilityScore: number;
+  mobileScore: number;
+  detectedTech: string[];
+  issues: Issue[];
   createdAt: string;
 }
 
+interface LeadOption {
+  leadId: string;
+  businessName: string;
+  website?: string;
+}
+
+const ISSUE_ICON = {
+  critical: <XCircle size={13} className="text-red-600 shrink-0 mt-0.5" />,
+  warning: <AlertTriangle size={13} className="text-amber-600 shrink-0 mt-0.5" />,
+  passed: <CheckCircle2 size={13} className="text-emerald-600 shrink-0 mt-0.5" />,
+};
+
+function Score({ label, value }: { label: string; value: number }) {
+  const tone = value >= 80 ? "text-emerald-700" : value >= 50 ? "text-amber-700" : "text-red-700";
+  return (
+    <div className="p-3 rounded-xl border border-gray-200 bg-gray-50 dark:bg-white/5 dark:border-white/10 text-center">
+      <p className={`text-lg font-bold ${tone}`}>{Math.round(value)}</p>
+      <p className="text-[10px] uppercase tracking-wide text-gray-500">{label}</p>
+    </div>
+  );
+}
+
 export default function AuditsPage() {
-  const [audits, setAudits] = useState<AuditResult[]>([]);
-  const [selectedAudit, setSelectedAudit] = useState<AuditResult | null>(null);
-  const [targetUrl, setTargetUrl] = useState("");
-  const [businessName, setBusinessName] = useState("");
-  const [category, setCategory] = useState("Restaurant");
-  const [location] = useState("Indore, MP");
-  const [isAuditing, setIsAuditing] = useState(false);
-  const [isLoading, setIsLoading] = useState(true);
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const { flash, view: notice } = useNotice();
+  const [audits, setAudits] = useState<Audit[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [leadQuery, setLeadQuery] = useState("");
+  const [leadOptions, setLeadOptions] = useState<LeadOption[]>([]);
+  const [running, setRunning] = useState<string | null>(null);
 
-  const showToast = (msg: string) => {
-    setToastMessage(msg);
-    setTimeout(() => setToastMessage(null), 3500);
-  };
-
-  useEffect(() => {
-    let active = true;
-    if (typeof window !== "undefined") {
-      const prefillUrl = new URLSearchParams(window.location.search).get("url");
-      if (prefillUrl) setTargetUrl(prefillUrl);
+  const load = useCallback(async () => {
+    try {
+      const res = await fetch("/api/audits", { cache: "no-store" });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(bodyError(data, "Could not load audits"));
+      setAudits(data.audits ?? []);
+      setSelected((s) => s ?? data.audits?.[0]?.auditId ?? null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not load audits");
     }
-    fetch("/api/audits")
-      .then((res) => (res.ok ? res.json() : { audits: [] }))
-      .then((data) => {
-        if (!active) return;
-        const list = Array.isArray(data?.audits) ? data.audits : [];
-        setAudits(list);
-        if (list.length > 0) setSelectedAudit(list[0]);
-      })
-      .catch(() => {
-        if (active) setAudits([]);
-      })
-      .finally(() => {
-        if (active) setIsLoading(false);
-      });
-    return () => {
-      active = false;
-    };
   }, []);
 
-  const handleRunAudit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!targetUrl.trim()) return;
+  useEffect(() => {
+    load();
+  }, [load]);
 
-    setIsAuditing(true);
+  useEffect(() => {
+    const q = leadQuery.trim();
+    const timer = setTimeout(async () => {
+      const res = await fetch(`/api/leads?limit=20${q ? `&search=${encodeURIComponent(q)}` : ""}`, { cache: "no-store" });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) setLeadOptions((data.leads ?? []).filter((l: LeadOption) => l.website));
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [leadQuery]);
+
+  const runAudit = async (lead: LeadOption) => {
+    setRunning(lead.leadId);
     try {
-      const res = await fetch("/api/audits", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          url: targetUrl.trim(),
-          businessName: businessName.trim() || undefined,
-          category,
-          location,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok || !data?.audit) {
-        showToast(data?.error || "Audit blocked or failed. Verify URL and retry.");
+      const res = await fetch(`/api/leads/${lead.leadId}/audit`, { method: "POST" });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(bodyError(data, "The audit failed"));
+      if (!data.audit) {
+        flash("error", data.dataMode === "unreachable" ? `${lead.website} could not be reached, so nothing was measured.` : "Nothing was measured.");
         return;
       }
-
-      const newAudit: AuditResult = data.audit;
-      setAudits((prev) => [newAudit, ...prev]);
-      setSelectedAudit(newAudit);
-      showToast(`Live audit completed (${newAudit.dataMode || "live_html"}) for ${newAudit.businessName}`);
-      setTargetUrl("");
-      setBusinessName("");
-    } catch {
-      showToast("Error running live audit. Please check URL connectivity.");
+      flash("ok", `Audited ${lead.businessName}`);
+      setSelected(data.audit.auditId);
+      await load();
+    } catch (err) {
+      flash("error", err instanceof Error ? err.message : "The audit failed");
     } finally {
-      setIsAuditing(false);
+      setRunning(null);
     }
   };
 
-  const handleExportMarkdown = (audit: AuditResult) => {
-    const md = `# AgencyOS Technical & Commercial Audit Report
-**Target**: ${audit.businessName} (${audit.url})
-**Category**: ${audit.category}
-**Location**: ${audit.location}
-**Audit Date**: ${audit.createdAt}
-
-## Diagnostic Health Scores
-- Overall Website Score: ${audit.overallScore} / 100
-- Opportunity Score: ${audit.opportunityScore} / 10.0
-- Performance (LCP): ${audit.performanceScores.performance} / 100 (${audit.metrics.lcp})
-- Mobile Usability: ${audit.performanceScores.mobile} / 100
-- Local SEO & Schema: ${audit.performanceScores.seo} / 100
-- Security & SSL: ${audit.performanceScores.security} / 100
-- Accessibility: ${audit.performanceScores.accessibility} / 100
-
-## Actionable Vulnerabilities & Upsell Opportunities
-${audit.findings.map((f, i) => `${i + 1}. [${f.severity}] **${f.title}**\n   ${f.description}\n   *Commercial Impact*: ${f.impact}`).join("\n\n")}
-
----
-*Generated by AgencyOS Autonomous Audit Engine*
-`;
-    const blob = new Blob([md], { type: "text/markdown" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `${audit.businessName.toLowerCase().replace(/[^a-z0-9]/g, "-")}-audit.md`;
-    a.click();
-    showToast(`✓ Exported audit report for ${audit.businessName}`);
-  };
+  const current = audits?.find((a) => a.auditId === selected) ?? null;
 
   return (
-    <div className="space-y-5 animate-in fade-in duration-200">
-      {/* Toast Alert */}
-      {toastMessage && (
-        <div className="fixed bottom-6 right-6 z-50 px-4 py-2.5 rounded-xl bg-[#171918] text-white text-xs font-semibold shadow-xl border border-gray-700 animate-in fade-in slide-in-from-bottom-3 flex items-center gap-2">
-          <CheckCircle2 size={14} className="text-emerald-400" />
-          <span>{toastMessage}</span>
-        </div>
-      )}
+    <div className="p-6 lg:p-8 max-w-6xl mx-auto space-y-5">
+      <header>
+        <h1 className="font-serif text-2xl font-bold text-[#101413]">Website audits</h1>
+        <p className="text-xs text-gray-500 mt-1 max-w-2xl">
+          Fetch a lead’s website and check it for common problems (HTTPS, mobile tag, page weight, search basics). Scores come from these checks of
+          the live page; they are indicators, not Google Lighthouse results.
+        </p>
+      </header>
 
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <section aria-label="Run an audit" className="bg-white rounded-2xl border border-gray-200 p-4 space-y-3">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-bold text-[#171918] dark:text-white tracking-tight">
-            AI Website Audits Hub
-          </h1>
-          <p className="text-xs text-[#68717D] dark:text-[#9AA29E] mt-0.5">
-            Instant 6-vector diagnostic & commercial gap analysis for any local business prospect.
+          <label htmlFor="lead-q" className={labelClass}>
+            Audit a lead’s website
+          </label>
+          <div className="relative">
+            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+            <input id="lead-q" className={`${inputClass} pl-8`} placeholder="Search your leads by name" value={leadQuery} onChange={(e) => setLeadQuery(e.target.value)} />
+          </div>
+        </div>
+        {leadOptions.length > 0 ? (
+          <ul className="divide-y divide-gray-100 border border-gray-100 rounded-xl max-h-56 overflow-auto">
+            {leadOptions.map((l) => (
+              <li key={l.leadId} className="flex items-center gap-3 px-3 py-2 text-xs">
+                <span className="font-semibold text-[#101413] truncate">{l.businessName}</span>
+                <span className="text-gray-500 truncate flex-1">{l.website}</span>
+                <button className={primaryButton} disabled={running !== null} onClick={() => runAudit(l)}>
+                  {running === l.leadId ? <Loader2 size={13} className="animate-spin" /> : <Play size={13} />} Audit
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-[11px] text-gray-500">
+            No leads with a website match. Audits run on leads, so{" "}
+            <Link href="/leads" className="underline font-semibold">
+              add the business as a lead
+            </Link>{" "}
+            with its website first.
           </p>
-        </div>
+        )}
+      </section>
 
-        <div className="flex items-center gap-2">
-          <div className="text-xs text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 px-3 py-1.5 rounded-lg font-bold flex items-center gap-1.5 shadow-2xs">
-            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-            <span>Audit Engine: Online</span>
-          </div>
-        </div>
-      </div>
+      {error && <p role="alert" className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-800 text-xs">{error}</p>}
 
-      {/* Live Audit Scanner Bar */}
-      <div className="bg-white dark:bg-[#151D1A] rounded-xl border border-[#E7E7E2] dark:border-[#22302B] p-4 shadow-2xs">
-        <form onSubmit={handleRunAudit} className="space-y-3">
-          <div className="flex items-center gap-2 text-xs font-bold text-gray-700 dark:text-gray-300">
-            <Globe size={14} className="text-blue-600 dark:text-blue-400" />
-            <span>Scan & Diagnose Any Website</span>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
-            <div className="sm:col-span-5 relative">
-              <input
-                type="text"
-                placeholder="Enter URL (e.g., https://theurbankitchen.in)..."
-                value={targetUrl}
-                onChange={(e) => setTargetUrl(e.target.value)}
-                required
-                className="w-full h-9 pl-3 pr-3 rounded-lg border border-gray-200 dark:border-[#2B3532] bg-white dark:bg-[#121816] text-xs text-gray-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-black dark:focus:ring-white"
-              />
-            </div>
-
-            <div className="sm:col-span-3">
-              <input
-                type="text"
-                placeholder="Business Name (optional)"
-                value={businessName}
-                onChange={(e) => setBusinessName(e.target.value)}
-                className="w-full h-9 px-3 rounded-lg border border-gray-200 dark:border-[#2B3532] bg-white dark:bg-[#121816] text-xs text-gray-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-black dark:focus:ring-white"
-              />
-            </div>
-
-            <div className="sm:col-span-2">
-              <select
-                value={category}
-                onChange={(e) => setCategory(e.target.value)}
-                className="w-full h-9 px-2.5 rounded-lg border border-gray-200 dark:border-[#2B3532] bg-white dark:bg-[#121816] text-xs text-gray-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-black dark:focus:ring-white"
-              >
-                {["Restaurant", "Cafe", "Clinic", "Gym", "Salon", "Hotel", "Retail", "Education", "Automotive"].map((cat) => (
-                  <option key={cat} value={cat}>{cat}</option>
-                ))}
-              </select>
-            </div>
-
-            <div className="sm:col-span-2">
-              <button
-                type="submit"
-                disabled={isAuditing}
-                className="w-full h-9 rounded-lg bg-[#171918] dark:bg-white text-white dark:text-[#171918] text-xs font-bold flex items-center justify-center gap-1.5 shadow-xs hover:opacity-90 transition-opacity disabled:opacity-50"
-              >
-                {isAuditing ? <Loader2 size={13} className="animate-spin" /> : <Zap size={13} />}
-                <span>{isAuditing ? "Auditing..." : "Run Audit"}</span>
-              </button>
-            </div>
-          </div>
-        </form>
-      </div>
-
-      {/* Main 12-Column Grid: Active Audit Report (8 cols) + Audits History Rail (4 cols) */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-        {/* Left Column: Detailed Active Audit Report */}
-        <div className="lg:col-span-8 space-y-4">
-          {selectedAudit ? (
-            <div className="bg-white dark:bg-[#151D1A] rounded-xl border border-[#E7E7E2] dark:border-[#22302B] p-5 shadow-2xs space-y-5">
-              {/* Report Header */}
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-gray-100 dark:border-[#22302B]">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <h2 className="text-lg font-bold text-[#171918] dark:text-white">
-                      {selectedAudit.businessName}
-                    </h2>
-                    <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-400 border border-blue-200 dark:border-blue-800">
-                      {selectedAudit.category}
-                    </span>
-                  </div>
-                  <a
-                    href={selectedAudit.url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="text-xs text-blue-600 dark:text-blue-400 hover:underline inline-flex items-center gap-1 mt-0.5"
-                  >
-                    <span>{selectedAudit.url}</span>
-                    <ExternalLink size={11} />
-                  </a>
-                </div>
-
-                <div className="flex items-center gap-2">
+      {audits && audits.length === 0 ? (
+        <section aria-label="Audit history" className="bg-white rounded-2xl border border-gray-200">
+          <EmptyState icon={<Gauge size={18} />} title="No audits yet" body="Audits you run are stored with the lead and listed here." />
+        </section>
+      ) : (
+        audits && (
+          <section aria-label="Audit history" className="grid gap-4 lg:grid-cols-[300px_1fr]">
+            <ul className="space-y-2">
+              {audits.map((a) => (
+                <li key={a.auditId}>
                   <button
-                    onClick={() => handleExportMarkdown(selectedAudit)}
-                    className="h-8 px-3 rounded-lg border border-gray-200 dark:border-[#2B3532] bg-white dark:bg-[#121816] hover:bg-gray-50 text-xs font-semibold text-gray-700 dark:text-gray-300 inline-flex items-center gap-1.5 shadow-2xs"
+                    onClick={() => setSelected(a.auditId)}
+                    className={`w-full text-left p-3 rounded-xl border bg-white text-xs ${selected === a.auditId ? "border-[#101413]" : "border-gray-200 hover:border-gray-400"}`}
                   >
-                    <Download size={12} />
-                    <span>Export MD</span>
+                    <span className="font-bold text-[#101413] block truncate">{a.businessName}</span>
+                    <span className="text-gray-500 block truncate">{a.website ?? "No website on the lead"}</span>
+                    <span className="text-gray-400">{formatDate(a.createdAt)}</span>
                   </button>
-
-                  <Link
-                    href={`/outreach`}
-                    className="h-8 px-3 rounded-lg bg-[#171918] dark:bg-white text-white dark:text-[#171918] text-xs font-bold inline-flex items-center gap-1.5 shadow-xs"
-                  >
-                    <Mail size={12} />
-                    <span>Pitch Lead</span>
+                </li>
+              ))}
+            </ul>
+            {current && (
+              <div className="bg-white rounded-2xl border border-gray-200 p-5 space-y-4">
+                <div className="flex flex-wrap items-start gap-2">
+                  <div className="flex-1 min-w-0">
+                    <h2 className="text-sm font-bold text-[#101413]">{current.businessName}</h2>
+                    <p className="text-[11px] text-gray-500 break-all">
+                      {current.website} · audited {formatDate(current.createdAt)}
+                    </p>
+                  </div>
+                  <Link href={`/leads/${current.leadId}`} className="text-xs underline font-semibold text-[#101413]">
+                    Open lead
                   </Link>
                 </div>
-              </div>
-
-              {/* 6 Diagnostic Scores Grid */}
-              <div>
-                <h3 className="text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider mb-3">
-                  6-Vector Diagnostic Gauges
-                </h3>
-
-                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-                  <div className="p-3 rounded-xl bg-[#FAF9F6] dark:bg-[#121816] border border-gray-100 dark:border-[#22302B] text-center space-y-1">
-                    <ScoreRing score={selectedAudit.overallScore} label="Overall" />
-                    <div className="text-[11px] font-bold text-gray-800 dark:text-gray-200">Website Health</div>
-                  </div>
-
-                  <div className="p-3 rounded-xl bg-[#FAF9F6] dark:bg-[#121816] border border-gray-100 dark:border-[#22302B] text-center space-y-1">
-                    <ScoreRing score={selectedAudit.performanceScores.performance} label="Speed" />
-                    <div className="text-[11px] font-bold text-gray-800 dark:text-gray-200">Performance</div>
-                  </div>
-
-                  <div className="p-3 rounded-xl bg-[#FAF9F6] dark:bg-[#121816] border border-gray-100 dark:border-[#22302B] text-center space-y-1">
-                    <ScoreRing score={selectedAudit.performanceScores.mobile} label="Mobile" />
-                    <div className="text-[11px] font-bold text-gray-800 dark:text-gray-200">Mobile UX</div>
-                  </div>
-
-                  <div className="p-3 rounded-xl bg-[#FAF9F6] dark:bg-[#121816] border border-gray-100 dark:border-[#22302B] text-center space-y-1">
-                    <ScoreRing score={selectedAudit.performanceScores.seo} label="SEO" />
-                    <div className="text-[11px] font-bold text-gray-800 dark:text-gray-200">Local SEO</div>
-                  </div>
-
-                  <div className="p-3 rounded-xl bg-[#FAF9F6] dark:bg-[#121816] border border-gray-100 dark:border-[#22302B] text-center space-y-1">
-                    <ScoreRing score={selectedAudit.performanceScores.security} label="Security" />
-                    <div className="text-[11px] font-bold text-gray-800 dark:text-gray-200">SSL & Headers</div>
-                  </div>
-
-                  <div className="p-3 rounded-xl bg-[#FAF9F6] dark:bg-[#121816] border border-gray-100 dark:border-[#22302B] text-center space-y-1">
-                    <div className="w-16 h-16 mx-auto rounded-full border-4 border-amber-500 flex flex-col items-center justify-center font-bold">
-                      <span className="text-sm font-extrabold text-[#171918] dark:text-white">{selectedAudit.opportunityScore}</span>
-                      <span className="text-[8px] text-gray-400">/10</span>
-                    </div>
-                    <div className="text-[11px] font-bold text-amber-600 dark:text-amber-400">Opp Score</div>
-                  </div>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  <Score label="Speed" value={current.performanceScore} />
+                  <Score label="Mobile" value={current.mobileScore} />
+                  <Score label="Search basics" value={current.seoScore} />
+                  <Score label="Accessibility" value={current.accessibilityScore} />
                 </div>
-              </div>
-
-              {/* Core Web Vitals Row */}
-              <div className="grid grid-cols-4 gap-2.5 p-3 rounded-xl bg-gray-50 dark:bg-[#121816] border border-gray-100 dark:border-[#22302B] text-xs">
-                <div>
-                  <div className="text-[10px] text-gray-400 font-semibold uppercase">LCP (Speed)</div>
-                  <div className="font-bold text-rose-600">{selectedAudit.metrics.lcp}</div>
-                </div>
-                <div>
-                  <div className="text-[10px] text-gray-400 font-semibold uppercase">FCP</div>
-                  <div className="font-bold text-amber-600">{selectedAudit.metrics.fcp}</div>
-                </div>
-                <div>
-                  <div className="text-[10px] text-gray-400 font-semibold uppercase">TTFB</div>
-                  <div className="font-bold text-gray-800 dark:text-gray-200">{selectedAudit.metrics.ttfb}</div>
-                </div>
-                <div>
-                  <div className="text-[10px] text-gray-400 font-semibold uppercase">CLS (Shift)</div>
-                  <div className="font-bold text-gray-800 dark:text-gray-200">{selectedAudit.metrics.cls}</div>
-                </div>
-              </div>
-
-              {/* Vulnerabilities & Findings List */}
-              <div className="space-y-3">
-                <h3 className="text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                  Identified Gaps & Commercial Pitch Angles
-                </h3>
-
-                <div className="space-y-2.5">
-                  {selectedAudit.findings.map((item, idx) => (
-                    <div
-                      key={idx}
-                      className="p-3 rounded-xl border border-gray-100 dark:border-[#22302B] bg-[#FAF9F6] dark:bg-[#121816] space-y-1.5"
-                    >
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-2">
-                          <span
-                            className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                              item.severity === "High"
-                                ? "bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-400 border border-rose-200 dark:border-rose-800"
-                                : item.severity === "Medium"
-                                ? "bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-400 border border-amber-200 dark:border-amber-800"
-                                : "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800"
-                            }`}
-                          >
-                            {item.severity} Impact
-                          </span>
-                          <span className="font-bold text-xs text-gray-900 dark:text-white">{item.title}</span>
-                        </div>
-                        <span className="text-[11px] font-mono font-bold text-gray-500 dark:text-gray-400">
-                          {item.impact}
-                        </span>
-                      </div>
-                      <p className="text-[11px] text-gray-600 dark:text-gray-300 leading-relaxed">
-                        {item.description}
-                      </p>
-                    </div>
+                {current.detectedTech.length > 0 && (
+                  <p className="text-[11px] text-gray-500">Built with: {current.detectedTech.join(", ")}</p>
+                )}
+                <ul className="space-y-2">
+                  {current.issues.map((i, idx) => (
+                    <li key={idx} className="flex gap-2 text-xs">
+                      {ISSUE_ICON[i.type] ?? ISSUE_ICON.warning}
+                      <span>
+                        <span className="font-semibold text-[#101413]">{i.title}.</span> <span className="text-gray-600">{i.detail}</span>
+                      </span>
+                    </li>
                   ))}
-                </div>
+                </ul>
               </div>
-            </div>
-          ) : (
-            <div className="py-24 text-center bg-white dark:bg-[#151D1A] rounded-xl border border-[#E7E7E2] dark:border-[#22302B]">
-              <Globe className="w-12 h-12 text-gray-300 mx-auto mb-2" />
-              <p className="text-sm font-bold text-gray-800 dark:text-white">
-                {isLoading ? "Loading saved website audits..." : "No Website Audits Recorded Yet"}
-              </p>
-              <p className="text-xs text-gray-500 mt-1">
-                Enter any public business URL above to run a live technical, SEO, and PageSpeed check.
-              </p>
-            </div>
-          )}
-        </div>
-
-        {/* Right Column: Past Audits Ledger */}
-        <div className="lg:col-span-4 bg-white dark:bg-[#151D1A] rounded-xl border border-[#E7E7E2] dark:border-[#22302B] p-4.5 space-y-3.5 shadow-2xs">
-          <div className="flex items-center justify-between pb-2 border-b border-gray-100 dark:border-[#22302B]">
-            <h3 className="font-bold text-xs text-[#171918] dark:text-white">Recent Audits ({audits.length})</h3>
-            <span className="text-[11px] text-emerald-600 font-semibold">Live Storage</span>
-          </div>
-
-          <div className="space-y-2 max-h-[620px] overflow-y-auto pr-1">
-            {audits.map((item) => {
-              const isSelected = selectedAudit?.id === item.id;
-              return (
-                <div
-                  key={item.id}
-                  onClick={() => setSelectedAudit(item)}
-                  className={`p-3 rounded-lg border transition-all cursor-pointer ${
-                    isSelected
-                      ? "bg-blue-50/50 dark:bg-blue-950/20 border-blue-200 dark:border-blue-800 shadow-2xs"
-                      : "bg-[#FAF9F6] dark:bg-[#121816] border-gray-100 dark:border-[#22302B] hover:border-gray-300"
-                  }`}
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="font-bold text-xs text-gray-900 dark:text-white truncate max-w-[160px]">
-                      {item.businessName}
-                    </span>
-                    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400">
-                      Opp {item.opportunityScore}/10
-                    </span>
-                  </div>
-
-                  <div className="text-[11px] text-gray-500 dark:text-gray-400 truncate mt-0.5">
-                    {item.category} • {item.location}
-                  </div>
-
-                  <div className="flex items-center justify-between text-[10px] text-gray-400 mt-2 pt-1.5 border-t border-gray-200/50 dark:border-gray-800">
-                    <span>Score: {item.overallScore}/100</span>
-                    <span>{item.createdAt}</span>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      </div>
+            )}
+          </section>
+        )
+      )}
+      {notice}
     </div>
   );
 }

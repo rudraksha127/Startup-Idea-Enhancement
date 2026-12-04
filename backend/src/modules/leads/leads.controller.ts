@@ -55,6 +55,11 @@ export class LeadsController {
     return res.status(201).json({ success: true, note });
   };
 
+  static listAudits = async (req: Request, res: Response) => {
+    const orgId = await resolveOrgId(req);
+    return res.status(200).json({ audits: await LeadsService.listAudits(orgId) });
+  };
+
   static runLeadAudit = async (req: Request, res: Response) => {
     const orgId = await resolveOrgId(req);
     const result = await LeadsService.runLeadAudit(extractId(req.params.leadId), orgId);

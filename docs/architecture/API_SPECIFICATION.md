@@ -157,8 +157,18 @@ The following 15 Route Handlers are implemented and verified in `src/app/api/`:
 ### 3.4 Projects & Autonomous Fleet
 - `GET /api/projects`: Lists delivery projects with task checklists and budget trackers.
 - `POST /api/projects`: Generates dev-ready project brief and pipeline card.
-- `GET /api/agents`: Returns status and daily metrics for the 4 autonomous agents.
-- `PATCH /api/agents`: Toggles agent running state or updates daily quota.
+- Agents (Express `/api/v1/agents`, proxied by Next `/api/agents`, `/api/agents/:id/run`, `/api/agents/runs`, `/api/agents/runs/:runId/approve`) — 4 Dec 2026:
+  - `GET /agents` → `{ agents[] }`, each `agentId, name, category, role, description, available, status ("Available"|"Not built yet"), engine, requiresApproval, autonomyLevel, version`. Only `lead-qualification` and `reply-classification` are available (fixed rules, no AI model).
+  - `POST /agents/:id/run` (body = agent input; one credit) → `{ runId, status, outputPayload, ... }`. A placeholder agent → 501 `AGENT_NOT_IMPLEMENTED`, before any credit is taken.
+  - `GET /agents/runs` (and `/agents/:id/runs`) → `{ runs[] }` with `runId, agentId, agentName, status (PAUSED shown as AWAITING_APPROVAL), input, output, durationMs, createdAt`.
+  - `POST /agents/runs/:runId/approve` (owner/admin): executes a paused run exactly once (409 if already decided).
+  - `PATCH /agents/:id` → 501 `NOT_IMPLEMENTED` (no per-organization agent settings yet).
+
+### 3.8 Discovery, audits and search — 4 Dec 2026
+- `GET /maps/status` → `{ configured, status, provider: "Google Places API (New)", env, message, attribution }`.
+- `POST /maps/places/search` `{ query, city, pageToken? }` → `{ places[], nextPageToken|null, source }`; each place: `placeId, name, primaryType, typeLabel, address, location, rating|null, reviewCount|null, phone|null, website|null, googleMapsUrl, businessStatus, alreadyLead, leadId`. No key → 503 `PLACES_NOT_CONFIGURED`; Google errors → 502 `PLACES_UNREACHABLE`/`PLACES_ERROR`. No sample data, no caching; only place IDs are matched against stored leads. Next: `POST /api/maps/places`, `GET /api/maps/status`.
+- `GET /leads/audits` → `{ audits[] }`: the organization's stored audits, newest first (`auditId, leadId, businessName, website, performanceScore, seoScore, accessibilityScore, mobileScore, detectedTech[], issues[], createdAt`). Next: `GET /api/audits`. Audits run per lead: `POST /leads/:leadId/audit` (an unreachable site stores nothing and returns `audit: null, dataMode: "unreachable"`).
+- `GET /search?q=` → `{ results[] }` (`id, type lead|client|project, title, subtitle, href`) over the organization's own leads, clients and projects; `%`/`_` matched literally; fewer than 2 characters → empty. Next: `GET /api/search`.
 
 ### 3.6 Outreach (Express `/api/v1/outreach`, proxied by Next `/api/outreach/*`) — 4 Dec 2026
 AgencyOS never sends. Every forward step re-checks the opt-out list (409 `SUPPRESSED`).
@@ -176,4 +186,4 @@ AgencyOS never sends. Every forward step re-checks the opt-out list (409 `SUPPRE
 Returns `kpis{totalLeads, leadsAdded, won, lost, winRate|null, messagesSent, replyRate|null, activeProjects}`, `funnel[]`, `leadsByStage`, `movements`, `sources[]` (with win rate), `categories[]`, `cities[]`, `outreach{drafted, awaitingApproval, approved, sent, replied, positiveReplies, replyRate, optOuts}`, `channelPerformance[]`, `revenue{paid[], outstanding[], chartCurrency, monthly[12], topClients[]}` (per currency), `projects{active, onHold, completed, cancelled, activeBudget}`. All from stored rows; no MRR/ARR.
 
 ### 3.5 System Health
-- `GET /api/health`: Returns `{ status: 'ok', timestamp, database: 'connected' }`.
+- `GET /api/health`: proxied to Express `/api/v1/health`, which reports the real result of `select 1`.

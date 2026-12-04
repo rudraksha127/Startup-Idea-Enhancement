@@ -7,7 +7,7 @@ const nextConfig: NextConfig = {
   compiler: {
     removeConsole: process.env.NODE_ENV === "production" ? { exclude: ["error", "warn"] } : false,
   },
-  serverExternalPackages: ["mongoose", "bcryptjs"],
+  serverExternalPackages: ["bcryptjs"],
   images: {
     unoptimized: true,
   },

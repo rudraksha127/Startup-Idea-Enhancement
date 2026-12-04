@@ -20,6 +20,7 @@ leadsRouter.post("/", validateBody(createLeadSchema), asyncHandler(LeadsControll
 // Static paths before /:leadId.
 leadsRouter.get("/export", asyncHandler(LeadsController.exportCsv));
 leadsRouter.post("/import", validateBody(importLeadsSchema), asyncHandler(LeadsController.importCsv));
+leadsRouter.get("/audits", asyncHandler(LeadsController.listAudits));
 leadsRouter.get("/:leadId", asyncHandler(LeadsController.getLeadById));
 leadsRouter.patch("/:leadId", validateBody(updateLeadSchema), asyncHandler(LeadsController.updateLead));
 leadsRouter.delete("/:leadId", asyncHandler(LeadsController.deleteLead));

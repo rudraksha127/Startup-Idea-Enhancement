@@ -64,7 +64,6 @@ jobs:
         run: npm run test
         env:
           JWT_SECRET: ci-test-secret-key-32-chars-minimum
-          MONGODB_URI: mongodb://localhost:27017/agencyos_ci_test
           NODE_ENV: test
 
       - name: Validate n8n Workflows
@@ -104,7 +103,6 @@ jobs:
         run: npm run build
         env:
           NEXT_PUBLIC_API_BASE_URL: ${{ vars.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:4000' }}
-          MONGODB_URI: mongodb://localhost:27017/agencyos_build
           JWT_SECRET: ci-build-secret-key-32-chars-minimum
 
       - name: Build Express API
