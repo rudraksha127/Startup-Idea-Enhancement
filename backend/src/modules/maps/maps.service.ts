@@ -1,231 +1,163 @@
-import { ENV } from "../../config/env.js";
+import { z } from "zod";
+import { HttpError } from "../../common/http-error.js";
+import { getDb } from "../../infrastructure/persistence/sql/database.js";
 
+/**
+ * Business discovery through the official Google Places API (New) only (AGENTS.md rule 6).
+ *
+ * - No key, no results: there is no sample or fallback data.
+ * - Every field is what Google returned; anything missing stays null (no invented ratings,
+ *   review counts, scores or opening hours).
+ * - Results are not cached or stored here (Google Maps Platform terms §3.2.3). Only the place ID,
+ *   which Google allows to be kept, is matched against the organization's existing leads.
+ */
 export interface PlaceResult {
-  id: string;
+  placeId: string;
   name: string;
-  rating: number;
-  reviews: number;
-  category: string;
-  distance: string;
-  address: string;
-  phone: string;
-  website: string;
-  img: string;
-  opportunityScore: number;
-  hours: string;
-  priceRange: string;
-  source: string;
-  location?: { lat: number; lng: number };
+  primaryType: string | null;
+  typeLabel: string | null;
+  address: string | null;
+  location: { lat: number; lng: number } | null;
+  rating: number | null;
+  reviewCount: number | null;
+  phone: string | null;
+  website: string | null;
+  googleMapsUrl: string | null;
+  businessStatus: string | null;
+  /** True when this place is already one of the organization's leads. */
+  alreadyLead: boolean;
+  leadId: string | null;
 }
 
-const SAMPLE_DIRECTORY_FALLBACK: PlaceResult[] = [
-  { id: "dir-1", name: "The Urban Kitchen", rating: 4.4, reviews: 1234, category: "Restaurant", distance: "0.8 km", address: "Connaught Place, New Delhi 110001", phone: "+91 98765 43210", website: "https://theurbankitchen.in", img: "/assets/urban-kitchen.jpg", opportunityScore: 8.5, hours: "Open • Closes 11:00 PM", priceRange: "₹₹ (Moderate)", source: "Sample Directory Fallback (Unverified)", location: { lat: 28.6304, lng: 77.2177 } },
-  { id: "dir-2", name: "Spice Junction", rating: 4.6, reviews: 892, category: "Restaurant", distance: "1.2 km", address: "Vijay Nagar, Indore, MP", phone: "+91 98260 11223", website: "https://spicejunction.example", img: "/assets/templates/restaurant.jpg", opportunityScore: 8.2, hours: "Open • Closes 10:30 PM", priceRange: "₹₹ (Moderate)", source: "Sample Directory Fallback (Unverified)", location: { lat: 22.7533, lng: 75.8937 } },
-  { id: "dir-3", name: "Flavors of India", rating: 4.3, reviews: 764, category: "Restaurant", distance: "1.4 km", address: "South Extension, New Delhi", phone: "+91 98111 22334", website: "https://flavorsofindia.example", img: "/assets/urban-kitchen.jpg", opportunityScore: 7.9, hours: "Open • Closes 11:30 PM", priceRange: "₹₹₹ (Upscale)", source: "Sample Directory Fallback (Unverified)", location: { lat: 28.5714, lng: 77.2215 } },
-  { id: "dir-4", name: "Tandoori Nights", rating: 4.1, reviews: 986, category: "Restaurant", distance: "1.8 km", address: "Hauz Khas, New Delhi", phone: "+91 98765 00112", website: "https://tandoorinights.example", img: "/assets/templates/restaurant.jpg", opportunityScore: 8.7, hours: "Open • Closes 12:00 AM", priceRange: "₹₹ (Moderate)", source: "Sample Directory Fallback (Unverified)", location: { lat: 28.5494, lng: 77.2001 } },
-  { id: "dir-5", name: "Café Central", rating: 4.5, reviews: 632, category: "Cafe", distance: "2.1 km", address: "Palasia, Indore, MP", phone: "+91 98261 44556", website: "https://cafecentral.example", img: "/assets/templates/restaurant.jpg", opportunityScore: 7.8, hours: "Open • Closes 9:00 PM", priceRange: "₹ (Budget)", source: "Sample Directory Fallback (Unverified)", location: { lat: 22.7244, lng: 75.8839 } },
-  { id: "dir-6", name: "Luxe Glow Salon & Spa", rating: 4.7, reviews: 340, category: "Salon", distance: "1.1 km", address: "Saket Nagar, Indore, MP", phone: "+91 98260 45678", website: "", img: "/assets/templates/salon.jpg", opportunityScore: 9.3, hours: "Open • Closes 8:30 PM", priceRange: "₹₹ (Moderate)", source: "Sample Directory Fallback (Unverified)", location: { lat: 22.7196, lng: 75.8977 } },
-  { id: "dir-7", name: "Iron & Pulse Fitness Club", rating: 4.8, reviews: 450, category: "Gym", distance: "1.9 km", address: "AB Road, Indore, MP", phone: "+91 98260 99887", website: "", img: "/assets/templates/restaurant.jpg", opportunityScore: 8.9, hours: "Open • Closes 10:00 PM", priceRange: "₹₹ (Moderate)", source: "Sample Directory Fallback (Unverified)", location: { lat: 22.7445, lng: 75.8912 } },
-  { id: "dir-8", name: "City Care Specialty Clinic", rating: 4.6, reviews: 620, category: "Clinic", distance: "2.8 km", address: "Old Palasia, Indore, MP", phone: "+91 98260 77889", website: "https://citycare.example", img: "/assets/templates/clinic.jpg", opportunityScore: 8.6, hours: "Open • Closes 8:00 PM", priceRange: "₹₹₹ (Upscale)", source: "Sample Directory Fallback (Unverified)", location: { lat: 22.7291, lng: 75.8885 } },
-  { id: "dir-9", name: "Hotel Grand Plaza", rating: 4.4, reviews: 512, category: "Hotel", distance: "2.5 km", address: "Aerocity, New Delhi", phone: "+91 98990 12345", website: "https://grandplaza.example", img: "/assets/templates/hotel.jpg", opportunityScore: 9.1, hours: "Open 24 Hours", priceRange: "₹₹₹₹ (Luxury)", source: "Sample Directory Fallback (Unverified)", location: { lat: 28.5529, lng: 77.1219 } },
-  { id: "dir-10", name: "Apex Coding Academy", rating: 4.9, reviews: 510, category: "Education", distance: "0.6 km", address: "Vijay Nagar, Indore, MP", phone: "+91 98260 22331", website: "https://apexcoding.example", img: "/assets/templates/restaurant.jpg", opportunityScore: 9.0, hours: "Open • Closes 7:00 PM", priceRange: "₹₹₹ (Upscale)", source: "Sample Directory Fallback (Unverified)", location: { lat: 22.7562, lng: 75.8974 } },
-];
+export const searchSchema = z
+  .object({
+    query: z.string().trim().min(2, "Say what kind of business to look for").max(120),
+    city: z.string().trim().min(2, "Say which city or area").max(120),
+    pageToken: z.string().trim().max(500).optional(),
+  })
+  .strip();
+
+const FIELD_MASK = [
+  "places.id",
+  "places.displayName",
+  "places.formattedAddress",
+  "places.location",
+  "places.rating",
+  "places.userRatingCount",
+  "places.primaryType",
+  "places.primaryTypeDisplayName",
+  "places.websiteUri",
+  "places.internationalPhoneNumber",
+  "places.nationalPhoneNumber",
+  "places.googleMapsUri",
+  "places.businessStatus",
+  "nextPageToken",
+].join(",");
+
+const hasValue = (v?: string) => Boolean(v && v.trim().length > 10 && !/placeholder|your_|changeme/i.test(v));
+const serverKey = () => process.env.GOOGLE_MAPS_SERVER_KEY || process.env.GOOGLE_MAPS_API_KEY || "";
+
+interface GooglePlace {
+  id: string;
+  displayName?: { text?: string };
+  formattedAddress?: string;
+  location?: { latitude: number; longitude: number };
+  rating?: number;
+  userRatingCount?: number;
+  primaryType?: string;
+  primaryTypeDisplayName?: { text?: string };
+  websiteUri?: string;
+  internationalPhoneNumber?: string;
+  nationalPhoneNumber?: string;
+  googleMapsUri?: string;
+  businessStatus?: string;
+}
 
 export class MapsService {
-  // In-memory bounded TTL cache for place searches (adheres to Google Maps caching policies)
-  private static searchCache: Map<string, { data: { places: PlaceResult[]; source: string; total: number; isFallback?: boolean }; expiresAt: number }> = new Map();
-
-  /**
-   * Verifies Google Maps Platform configuration and credential status.
-   */
   static getStatus() {
-    const serverKey = process.env.GOOGLE_MAPS_SERVER_KEY || process.env.GOOGLE_MAPS_API_KEY || "";
-    const browserKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_BROWSER_KEY || process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY || "";
-
-    const hasServerKey = Boolean(serverKey && serverKey.length > 10 && !serverKey.includes("placeholder"));
-    const hasBrowserKey = Boolean(browserKey && browserKey.length > 10 && !browserKey.includes("placeholder"));
-
+    const configured = hasValue(serverKey());
     return {
-      configured: hasServerKey || hasBrowserKey,
-      hasServerKey,
-      hasBrowserKey,
-      status: (hasServerKey || hasBrowserKey) ? "CONNECTED" : "CREDENTIAL_REQUIRED",
-      provider: "Google Maps Platform",
-      apisRequired: [
-        "Maps JavaScript API",
-        "Places API (New)",
-        "Places Autocomplete (New)",
-        "Geocoding API",
-      ],
-      attribution: "Map data © Google",
-      termsNotice: "Adheres to Google Maps Platform TOS Section 3.2.3. No unauthorized scraping.",
+      configured,
+      status: configured ? "CONFIGURED" : "NOT_CONFIGURED",
+      provider: "Google Places API (New)",
+      env: ["GOOGLE_MAPS_SERVER_KEY"],
+      message: configured
+        ? "A server key is set. Searches call Google Places API (New) and are billed to that key."
+        : "No server key: business search is off. Set GOOGLE_MAPS_SERVER_KEY in the API server's environment.",
+      attribution: "Results from Google Maps",
     };
   }
 
-  /**
-   * Searches for places using Google Places API (New) or fallback verified directory.
-   */
-  static async searchPlaces(params: {
-    query?: string;
-    category?: string;
-    city?: string;
-    radiusMeters?: number;
-  }): Promise<{ places: PlaceResult[]; source: string; total: number; isFallback?: boolean }> {
-    const serverKey = process.env.GOOGLE_MAPS_SERVER_KEY || process.env.GOOGLE_MAPS_API_KEY;
-    const query = params.query || "";
-    const category = params.category || "";
-    const city = params.city || "Indore";
-
-    const cacheKey = `${query}:${category}:${city}`.toLowerCase();
-    const cached = MapsService.searchCache.get(cacheKey);
-    if (cached && cached.expiresAt > Date.now()) {
-      return cached.data;
+  static async searchPlaces(orgId: string, body: unknown): Promise<{ places: PlaceResult[]; nextPageToken: string | null; source: string }> {
+    const input = searchSchema.parse(body ?? {});
+    const key = serverKey();
+    if (!hasValue(key)) {
+      throw new HttpError(503, "Business search needs a Google Places API key (GOOGLE_MAPS_SERVER_KEY). No sample results are shown.", "PLACES_NOT_CONFIGURED");
     }
 
-    // Helper to store in bounded cache
-    const saveToCache = (data: { places: PlaceResult[]; source: string; total: number; isFallback?: boolean }) => {
-      if (MapsService.searchCache.size >= 200) {
-        const firstKey = MapsService.searchCache.keys().next().value;
-        if (firstKey) MapsService.searchCache.delete(firstKey);
-      }
-      MapsService.searchCache.set(cacheKey, { data, expiresAt: Date.now() + 15 * 60 * 1000 });
-      return data;
-    };
-
-    // 1. Live Google Places API (New) integration when server key is present
-    if (serverKey && serverKey.length > 10 && !serverKey.includes("placeholder")) {
-      try {
-        const textQuery = [query, category, city].filter(Boolean).join(" ");
-        const response = await fetch("https://places.googleapis.com/v1/places:searchText", {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "X-Goog-Api-Key": serverKey,
-            "X-Goog-FieldMask": "places.id,places.displayName,places.formattedAddress,places.location,places.rating,places.userRatingCount,places.primaryType,places.websiteUri,places.nationalPhoneNumber,places.currentOpeningHours",
-          },
-          body: JSON.stringify({
-            textQuery,
-            maxResultCount: 20,
-          }),
-        });
-
-        if (response.ok) {
-          const data: any = await response.json();
-          if (data && data.places && Array.isArray(data.places)) {
-            const places: PlaceResult[] = data.places.map((p: any) => ({
-              id: p.id,
-              name: p.displayName?.text || "Local Business",
-              rating: p.rating || 4.2,
-              reviews: p.userRatingCount || 100,
-              category: p.primaryType || category || "Business",
-              distance: "Nearby",
-              address: p.formattedAddress || `${city}, India`,
-              phone: p.nationalPhoneNumber || "",
-              website: p.websiteUri || "",
-              img: "/assets/templates/restaurant.jpg",
-              opportunityScore: p.websiteUri ? 8.2 : 9.4, // Higher modernization opportunity if no website!
-              hours: p.currentOpeningHours?.openNow ? "Open Now" : "Closes Soon",
-              priceRange: "₹₹ (Moderate)",
-              source: "Google Places API (New)",
-              location: p.location ? { lat: p.location.latitude, lng: p.location.longitude } : undefined,
-            }));
-
-            return saveToCache({
-              places,
-              source: "Google Places API (New)",
-              total: places.length,
-            });
-          }
-        }
-      } catch (apiErr) {
-        console.warn("[MapsService] Places API call error, falling back to directory:", apiErr);
-      }
+    let response: Response;
+    try {
+      response = await fetch("https://places.googleapis.com/v1/places:searchText", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Goog-Api-Key": key, "X-Goog-FieldMask": FIELD_MASK },
+        body: JSON.stringify({
+          textQuery: `${input.query} in ${input.city}`,
+          pageSize: 20,
+          ...(input.pageToken ? { pageToken: input.pageToken } : {}),
+        }),
+        signal: AbortSignal.timeout(10_000),
+      });
+    } catch {
+      throw new HttpError(502, "Google Places could not be reached. Try again.", "PLACES_UNREACHABLE");
     }
-
-    // 2. Static sample fallback (explicitly marked unverified; live discovery requires GOOGLE_MAPS_SERVER_KEY)
-    let filtered = [...SAMPLE_DIRECTORY_FALLBACK];
-    if (category && category !== "All" && category !== "More") {
-      filtered = filtered.filter(
-        (p) => p.category.toLowerCase() === category.toLowerCase()
-      );
-    }
-    if (query) {
-      const q = query.toLowerCase();
-      filtered = filtered.filter(
-        (p) =>
-          p.name.toLowerCase().includes(q) ||
-          p.address.toLowerCase().includes(q) ||
-          p.category.toLowerCase().includes(q)
+    if (!response.ok) {
+      const status = response.status;
+      throw new HttpError(
+        502,
+        status === 403 || status === 401
+          ? "Google rejected the API key (check that Places API (New) is enabled for it)."
+          : status === 429
+            ? "Google Places quota reached. Try again later."
+            : `Google Places returned an error (HTTP ${status}).`,
+        "PLACES_ERROR",
+        { upstreamStatus: status }
       );
     }
 
-    return saveToCache({
-      places: filtered,
-      source: "Sample Directory Fallback (Unverified — Set GOOGLE_MAPS_SERVER_KEY)",
-      isFallback: true,
-      total: filtered.length,
-    });
-  }
+    const data = (await response.json()) as { places?: GooglePlace[]; nextPageToken?: string };
+    const places = Array.isArray(data.places) ? data.places : [];
 
-  /**
-   * Autocomplete suggestions for search input.
-   */
-  static async autocomplete(input: string) {
-    const serverKey = process.env.GOOGLE_MAPS_SERVER_KEY || process.env.GOOGLE_MAPS_API_KEY;
-    if (serverKey && serverKey.length > 10 && !serverKey.includes("placeholder") && input.length >= 2) {
-      try {
-        const res = await fetch("https://places.googleapis.com/v1/places:autocomplete", {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "X-Goog-Api-Key": serverKey,
-          },
-          body: JSON.stringify({ input }),
-        });
-        if (res.ok) {
-          const data: any = await res.json();
-          return (data.suggestions || []).map((s: any) => ({
-            placeId: s.placePrediction?.placeId,
-            description: s.placePrediction?.text?.text,
-          }));
-        }
-      } catch (err) {
-        console.warn("[MapsService] Autocomplete failed:", err);
-      }
+    // Mark places that are already leads (place IDs may be stored; see the class comment).
+    const ids = places.map((p) => p.id).filter(Boolean);
+    const known = new Map<string, string>();
+    if (ids.length > 0) {
+      const db = await getDb();
+      const { rows } = await db.query<{ google_place_id: string; lead_id: string }>(
+        "select google_place_id, lead_id from public.leads where organization_id = $1 and google_place_id = any($2::text[])",
+        [orgId, ids]
+      );
+      for (const r of rows) known.set(r.google_place_id, r.lead_id);
     }
-
-    // Fallback autocomplete
-    return SAMPLE_DIRECTORY_FALLBACK.filter((b) =>
-      b.name.toLowerCase().includes(input.toLowerCase())
-    ).map((b) => ({
-      placeId: b.id,
-      description: `${b.name}, ${b.address}`,
-    }));
-  }
-
-  /**
-   * Fetches place details for a given place ID.
-   */
-  static async getPlaceDetails(placeId: string) {
-    const found = SAMPLE_DIRECTORY_FALLBACK.find((p) => p.id === placeId);
-    if (found) return found;
 
     return {
-      id: placeId,
-      name: "Unavailable (Configure GOOGLE_MAPS_SERVER_KEY)",
-      rating: 0,
-      reviews: 0,
-      category: "Unknown",
-      distance: "—",
-      address: "Address unavailable without live Places API",
-      phone: "",
-      website: "",
-      img: "/assets/urban-kitchen.jpg",
-      opportunityScore: 0,
-      hours: "Unavailable",
-      priceRange: "Unavailable",
-      source: "Sample Directory Fallback (Unverified — Set GOOGLE_MAPS_SERVER_KEY)",
-      isFallback: true,
+      places: places.map((p) => ({
+        placeId: p.id,
+        name: p.displayName?.text ?? "",
+        primaryType: p.primaryType ?? null,
+        typeLabel: p.primaryTypeDisplayName?.text ?? null,
+        address: p.formattedAddress ?? null,
+        location: p.location ? { lat: p.location.latitude, lng: p.location.longitude } : null,
+        rating: typeof p.rating === "number" ? p.rating : null,
+        reviewCount: typeof p.userRatingCount === "number" ? p.userRatingCount : null,
+        phone: p.internationalPhoneNumber ?? p.nationalPhoneNumber ?? null,
+        website: p.websiteUri ?? null,
+        googleMapsUrl: p.googleMapsUri ?? null,
+        businessStatus: p.businessStatus ?? null,
+        alreadyLead: known.has(p.id),
+        leadId: known.get(p.id) ?? null,
+      })),
+      nextPageToken: data.nextPageToken ?? null,
+      source: "Google Places API (New)",
     };
   }
 }
