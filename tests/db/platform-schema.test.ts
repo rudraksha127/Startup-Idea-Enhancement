@@ -15,7 +15,7 @@ const TABLES = [
   "organizations", "users", "leads", "lead_audits", "lead_notes", "outreach_messages",
   "replies", "meetings", "proposals", "clients", "projects", "tasks", "invoices", "templates",
   "agent_configs", "agent_executions", "audit_logs", "processed_webhook_events", "lead_stage_events", "suppressions",
-  "discovery_searches", "discovery_runs", "discovery_days",
+  "discovery_searches", "discovery_runs", "discovery_days", "lead_contacts",
 ];
 
 let db: PGlite;

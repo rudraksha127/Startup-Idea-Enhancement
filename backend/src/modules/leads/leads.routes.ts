@@ -3,6 +3,7 @@ import { LeadsController } from "./leads.controller.js";
 import { validateBody } from "../../common/validate.middleware.js";
 import { asyncHandler } from "../../common/async-handler.js";
 import { requireAuth } from "../../middleware/auth.js";
+import { agentRunRateLimit } from "../../middleware/rate-limit.js";
 import {
   addNoteSchema,
   convertLeadSchema,
@@ -27,4 +28,6 @@ leadsRouter.delete("/:leadId", asyncHandler(LeadsController.deleteLead));
 leadsRouter.get("/:leadId/notes", asyncHandler(LeadsController.getNotes));
 leadsRouter.post("/:leadId/notes", validateBody(addNoteSchema), asyncHandler(LeadsController.addNote));
 leadsRouter.post("/:leadId/audit", asyncHandler(LeadsController.runLeadAudit));
+leadsRouter.get("/:leadId/contacts", asyncHandler(LeadsController.getContacts));
+leadsRouter.post("/:leadId/contacts/find", agentRunRateLimit, asyncHandler(LeadsController.findContacts));
 leadsRouter.post("/:leadId/convert", validateBody(convertLeadSchema), asyncHandler(LeadsController.convertLeadToClient));

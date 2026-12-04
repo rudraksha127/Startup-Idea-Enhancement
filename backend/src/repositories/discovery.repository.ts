@@ -33,6 +33,8 @@ export interface DiscoveryRunRecord {
   duplicates: number;
   audited: number;
   noWebsite: number;
+  /** New leads with at least one stored contact. */
+  withContacts: number;
   errors: number;
   error?: string;
   startedAt: string;
@@ -48,7 +50,7 @@ function mapRun(row: Record<string, unknown>): DiscoveryRunRecord {
 }
 const mapSearch = (row: Record<string, unknown>) => fromRow<DiscoverySearchRecord>(row);
 
-export type RunCounts = Pick<DiscoveryRunRecord, "found" | "newLeads" | "duplicates" | "audited" | "noWebsite" | "errors">;
+export type RunCounts = Pick<DiscoveryRunRecord, "found" | "newLeads" | "duplicates" | "audited" | "noWebsite" | "withContacts" | "errors">;
 
 export class DiscoveryRepository {
   // ------------------------------------------------------------ searches
@@ -177,7 +179,7 @@ export class DiscoveryRepository {
        values ($1, $2, $3, $4, $5, $6::date, $7, 'running')
        on conflict (search_id, run_date) do update
           set status = 'running', trigger = excluded.trigger, error = null, started_at = now(), finished_at = null,
-              found = 0, new_leads = 0, duplicates = 0, audited = 0, no_website = 0, errors = 0
+              found = 0, new_leads = 0, duplicates = 0, audited = 0, no_website = 0, with_contacts = 0, errors = 0
         where public.discovery_runs.status = 'skipped'
        returning *`,
       [newId("drun"), search.organizationId, search.searchId, search.query, search.city, runDate, trigger]
@@ -195,9 +197,9 @@ export class DiscoveryRepository {
     const db = q ?? (await getDb());
     const { rows } = await db.query(
       `update public.discovery_runs
-          set status = $2, found = $3, new_leads = $4, duplicates = $5, audited = $6, errors = $7, error = $8, no_website = $9, finished_at = now()
+          set status = $2, found = $3, new_leads = $4, duplicates = $5, audited = $6, errors = $7, error = $8, no_website = $9, with_contacts = $10, finished_at = now()
         where run_id = $1 returning *`,
-      [runId, status, counts.found, counts.newLeads, counts.duplicates, counts.audited, counts.errors, error ?? null, counts.noWebsite]
+      [runId, status, counts.found, counts.newLeads, counts.duplicates, counts.audited, counts.errors, error ?? null, counts.noWebsite, counts.withContacts]
     );
     return mapRun(rows[0]);
   }

@@ -30,6 +30,7 @@ interface Run {
   duplicates: number;
   audited: number;
   noWebsite: number;
+  withContacts: number;
   error?: string;
   startedAt: string;
 }
@@ -282,6 +283,7 @@ export default function DiscoveryPage() {
                   <th className="py-2 pr-3 font-semibold text-right">Already leads</th>
                   <th className="py-2 pr-3 font-semibold text-right">No website</th>
                   <th className="py-2 pr-3 font-semibold text-right">Sites checked</th>
+                  <th className="py-2 pr-3 font-semibold text-right">With contacts</th>
                 </tr>
               </thead>
               <tbody>
@@ -303,6 +305,7 @@ export default function DiscoveryPage() {
                     <td className="py-2 pr-3 text-right">{r.duplicates}</td>
                     <td className="py-2 pr-3 text-right">{r.noWebsite}</td>
                     <td className="py-2 pr-3 text-right">{r.audited}</td>
+                    <td className="py-2 pr-3 text-right">{r.withContacts ?? 0}</td>
                   </tr>
                 ))}
               </tbody>

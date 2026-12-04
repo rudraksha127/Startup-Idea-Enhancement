@@ -11,6 +11,7 @@ import { runBackendWebsiteAudit, type AuditFetchDeps } from "../leads/website-au
 import { sendTelegram, type TelegramResult } from "../../integrations/telegram.js";
 import { OSM_ATTRIBUTION, OSM_BUSY, areaName, searchOsm, type OsmPlace } from "../../integrations/overpass.js";
 import { cityFromAddress, scoreDiscoveredLead, type Tier } from "./scoring.js";
+import { ContactsService } from "../contacts/contacts.service.js";
 import { DISCOVERY_SOURCE, DISCOVERY_SOURCES, OSM_DISCOVERY_SOURCE, istDate, istDayStart, istHour } from "./time.js";
 
 export { DISCOVERY_SOURCE, OSM_DISCOVERY_SOURCE, istDate, istDayStart, istHour };
@@ -56,6 +57,8 @@ export interface DiscoveredLead {
   score: number;
   tier: Tier;
   hasWebsite: boolean;
+  /** At least one published email or phone is stored for the lead. */
+  hasContact: boolean;
 }
 
 export interface SearchRunResult {
@@ -65,7 +68,7 @@ export interface SearchRunResult {
   leads: DiscoveredLead[];
 }
 
-const ZERO: RunCounts = { found: 0, newLeads: 0, duplicates: 0, audited: 0, noWebsite: 0, errors: 0 };
+const ZERO: RunCounts = { found: 0, newLeads: 0, duplicates: 0, audited: 0, noWebsite: 0, withContacts: 0, errors: 0 };
 
 function isDuplicate(err: unknown) {
   return err instanceof HttpError && err.code === "DUPLICATE_LEAD";
@@ -154,6 +157,7 @@ export class DiscoveryService {
         counts.newLeads++;
         if (lead.audited) counts.audited++;
         if (!lead.hasWebsite) counts.noWebsite++;
+        if (lead.hasContact) counts.withContacts++;
       } catch (err) {
         if (isDuplicate(err)) counts.duplicates++;
         else counts.errors++;
@@ -223,6 +227,7 @@ export class DiscoveryService {
         counts.newLeads++;
         if (lead.audited) counts.audited++;
         if (!lead.hasWebsite) counts.noWebsite++;
+        if (lead.hasContact) counts.withContacts++;
       } catch (err) {
         if (isDuplicate(err)) counts.duplicates++;
         else counts.errors++;
@@ -235,6 +240,8 @@ export class DiscoveryService {
   /** Creates a lead from open data (stored with attribution), then audits and scores it. */
   private static async addOsmPlace(orgId: string, search: DiscoverySearchRecord, place: OsmPlace, runDate: string) {
     const city = place.city ?? areaName(search.city);
+    // Opted-out contacts are dropped before anything is stored.
+    const allowed = await ContactsService.allowedOsmContacts(orgId, place.email, place.phone);
     const created = await LeadsService.createLead(
       {
         businessName: place.name,
@@ -242,14 +249,15 @@ export class DiscoveryService {
         city: city.slice(0, 100),
         address: place.address,
         website: place.website,
-        phone: place.phone,
-        email: place.email,
+        phone: allowed.phone,
+        email: allowed.email,
         osmId: place.osmId,
         source: OSM_DISCOVERY_SOURCE,
         sourceAttribution: `Daily search: ${search.query} in ${search.city}. Data ${OSM_ATTRIBUTION}, https://www.openstreetmap.org/${place.osmId}`.slice(0, 500),
       } as Parameters<typeof LeadsService.createLead>[0],
       orgId
     );
+    await ContactsService.addOsmContacts(orgId, created.leadId, place.osmId, allowed.contacts);
     return this.auditAndScore(orgId, search, runDate, created, { website: place.website, rating: null, reviewCount: null, listedOn: "OpenStreetMap", city });
   }
 
@@ -323,6 +331,18 @@ export class DiscoveryService {
       }
     }
 
+    // Contacts the business publishes on its own site (D-contacts), only when the site answered.
+    let hasContact = false;
+    if (info.website && auditScore !== null) {
+      try {
+        const found = await ContactsService.enrichLead(created.leadId, orgId, { website: info.website, fetchPage: discoveryDeps.fetchPage });
+        hasContact = found.contacts.length > 0;
+      } catch {
+        hasContact = false; // the lead and its audit stay; contacts can be looked up again later
+      }
+    }
+    if (!hasContact) hasContact = await ContactsService.hasContact(created.leadId, orgId);
+
     const scored = scoreDiscoveredLead({
       hasWebsite,
       auditScore,
@@ -339,7 +359,7 @@ export class DiscoveryService {
       author: "Daily discovery",
       text: `Found by the daily ${info.listedOn} search "${search.query}" in ${search.city} on ${runDate}. Score ${scored.score}/100 (${scored.tier}). ${scored.reasons.join(". ")}.`,
     });
-    return { leadId: created.leadId, name: created.businessName, city: info.city, score: scored.score, tier: scored.tier, hasWebsite, audited: auditScore !== null };
+    return { leadId: created.leadId, name: created.businessName, city: info.city, score: scored.score, tier: scored.tier, hasWebsite, hasContact, audited: auditScore !== null };
   }
 
   // ------------------------------------------------------------ one organization, one day
@@ -370,7 +390,11 @@ export class DiscoveryService {
     const lines = [`AgencyOS daily discovery, ${runDate}`];
     lines.push(`${newLeads} new lead${newLeads === 1 ? "" : "s"} from ${completed.length} search${completed.length === 1 ? "" : "es"}.`);
     const noSite = completed.reduce((n, r) => n + r.noWebsite, 0);
-    if (newLeads > 0) lines.push(`${noSite} of them have no website listed.`);
+    if (newLeads > 0) {
+      lines.push(`${noSite} of them have no website listed.`);
+      const contactable = completed.reduce((n, r) => n + (r.withContacts ?? 0), 0);
+      lines.push(`${contactable} have a published email or phone number.`);
+    }
     const top = leads.filter((l) => typeof l.opportunityScore === "number");
     if (top.length) {
       lines.push("", "Top by score:");

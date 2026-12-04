@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { OverviewTab } from "@/features/lead-intelligence/components/overview-tab";
 import { AuditTab } from "@/features/lead-intelligence/components/audit-tab";
 import { NotesTab } from "@/features/lead-intelligence/components/notes-tab";
+import { ContactsTab } from "@/features/lead-intelligence/components/contacts-tab";
 import { LeadStageSelect } from "@/features/leads/components/lead-stage";
 import { ConvertLeadDialog } from "@/features/leads/components/convert-lead-dialog";
 import { apiError, type Lead, type LeadNote, type LeadStage } from "@/features/leads/lead-model";
@@ -15,7 +16,7 @@ interface LeadDetailPageProps {
   params: Promise<{ leadId: string }>;
 }
 
-const TABS = ["Overview", "Website audit", "Notes", "Outreach"] as const;
+const TABS = ["Overview", "Contacts", "Website audit", "Notes", "Outreach"] as const;
 type Tab = (typeof TABS)[number];
 
 export default function LeadDetailPage({ params }: LeadDetailPageProps) {
@@ -219,6 +220,7 @@ export default function LeadDetailPage({ params }: LeadDetailPageProps) {
 
       <div role="tabpanel">
         {activeTab === "Overview" && <OverviewTab lead={lead} />}
+        {activeTab === "Contacts" && <ContactsTab lead={lead} onChanged={load} />}
         {activeTab === "Website audit" && <AuditTab lead={lead} running={auditRunning} lastRun={lastAuditRun} onRun={runAudit} />}
         {activeTab === "Notes" && <NotesTab lead={lead} notes={notes} onNoteAdded={load} />}
         {activeTab === "Outreach" && (

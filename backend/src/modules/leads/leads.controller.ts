@@ -1,4 +1,5 @@
 import { Request, Response } from "express";
+import { ContactsService } from "../contacts/contacts.service.js";
 import { LeadsService, type Actor } from "./leads.service.js";
 import { resolveOrgId, extractId } from "../../common/resolve-org.js";
 
@@ -65,6 +66,18 @@ export class LeadsController {
     const orgId = await resolveOrgId(req);
     const result = await LeadsService.runLeadAudit(extractId(req.params.leadId), orgId);
     return res.status(200).json({ success: result.dataMode !== "unreachable", ...result });
+  };
+
+  /** Contacts stored for the lead, with where each came from. */
+  static getContacts = async (req: Request, res: Response) => {
+    const orgId = await resolveOrgId(req);
+    return res.status(200).json({ success: true, ...(await ContactsService.list(extractId(req.params.leadId), orgId)) });
+  };
+
+  /** Reads the lead's own website for published contacts (D-contacts). Contacts nobody. */
+  static findContacts = async (req: Request, res: Response) => {
+    const orgId = await resolveOrgId(req);
+    return res.status(200).json({ success: true, ...(await ContactsService.enrichLead(extractId(req.params.leadId), orgId)) });
   };
 
   static convertLeadToClient = async (req: Request, res: Response) => {

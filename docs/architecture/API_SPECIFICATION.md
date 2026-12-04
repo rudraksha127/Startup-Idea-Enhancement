@@ -182,6 +182,11 @@ The following 15 Route Handlers are implemented and verified in `src/app/api/`:
 - OpenStreetMap searches (Inc 4a.1) call the public Overpass API (`OVERPASS_URL`, comma-separated, default overpass-api.de then overpass.kumi.systems). No credit is used. A busy server (429/5xx, timeout, error page) is followed by the next; when all are busy the run is `skipped` and retried by a later tick. Unknown city or a rejected query → `failed`. Leads get `source = "OpenStreetMap (daily)"`, `osmId`, and ODbL attribution in `sourceAttribution`.
 - `POST /leads` also accepts `osmId` (`node|way|relation/<id>`); a second lead with the same `osmId` in an organization → 409 `DUPLICATE_LEAD`.
 
+### 3.10 Lead contacts (Express `/api/v1/leads/:leadId/contacts`, proxied by Next `/api/leads/[leadId]/contacts*`) — 4 Dec 2026
+- `GET /leads/:leadId/contacts` → `{ contacts[], checkedAt }`; each contact `contactId, kind email|phone, value (normalised), display, whatsapp, roleAddress, source business_website|openstreetmap, sourceUrl, foundAt`. Another organization's lead → 404.
+- `POST /leads/:leadId/contacts/find` (rate-limited) → `{ contacts[], checkedAt, added, skippedOptedOut, pagesChecked[], reachable, filled { email?, phone? } }`. Reads the lead's website home page and at most one same-site contact page (SSRF-guarded, ≤3 redirects, private targets refused). Contacts on the suppression list are not stored. Empty lead email/phone are filled unless the value belongs to another lead. 400 `NO_WEBSITE` when the lead has no website.
+- Daily discovery runs the same check for each new lead whose website answered; `discovery_runs.withContacts` counts new leads with at least one stored contact, and the daily summary reports it. For Google-found leads the website is used in memory only, so `sourceUrl` holds only the page path.
+
 ### 3.6 Outreach (Express `/api/v1/outreach`, proxied by Next `/api/outreach/*`) — 4 Dec 2026
 AgencyOS never sends. Every forward step re-checks the opt-out list (409 `SUPPRESSED`).
 - `GET /outreach/messages?status=&leadId=` → `{ messages[], counts{status: n} }`. Each message: `id, leadId, businessName, channel (Email|WhatsApp), recipient, subject, body, status, approvedBy, approvedAt, rejectedReason, sentAt, createdAt, updatedAt, suppressed`.
