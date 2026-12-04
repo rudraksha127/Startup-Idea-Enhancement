@@ -24,6 +24,7 @@ import {
   UserCheck,
 } from "lucide-react";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
+import { useCurrentUser, initials } from "@/lib/hooks/use-current-user";
 
 interface AppSidebarProps {
   leadCount?: number;
@@ -49,6 +50,7 @@ const NAV_ITEMS = [
 ];
 
 export function AppSidebar({ leadCount = 0, isOpen = false, onClose }: AppSidebarProps) {
+  const user = useCurrentUser();
   const pathname = usePathname();
   const router = useRouter();
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
@@ -149,11 +151,11 @@ export function AppSidebar({ leadCount = 0, isOpen = false, onClose }: AppSideba
             className="w-full flex items-center gap-2.5 p-2 rounded-xl hover:bg-white/5 transition-colors text-left"
           >
             <div className="w-8 h-8 rounded-full bg-white/15 text-white flex items-center justify-center font-bold text-xs shrink-0 border border-white/20">
-              RU
+              {initials(user?.name)}
             </div>
             <div className="flex-1 min-w-0">
-              <div className="text-xs font-bold text-white truncate">Rudraksh</div>
-              <div className="text-[10px] text-gray-400 truncate">Founder</div>
+              <div className="text-xs font-bold text-white truncate">{user?.name ?? "…"}</div>
+              <div className="text-[10px] text-gray-400 truncate">{user?.role ?? ""}</div>
             </div>
             <MoreHorizontal size={14} className="text-gray-400" />
           </button>

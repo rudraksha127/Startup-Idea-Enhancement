@@ -153,8 +153,8 @@ export class DashboardService {
   }
 
   /**
-   * The organization's recent real events: leads added, stage moves, website audits and audit-log
-   * entries (conversions, deletions, approvals), newest first.
+   * The organization's recent real events: leads added, stage moves, website audits, clients added,
+   * invoices paid and audit-log entries (conversions, deletions, approvals), newest first.
    */
   static async getActivities(orgId: string, limit = 12) {
     const db = await getDb();
@@ -176,6 +176,14 @@ export class DashboardService {
            from public.lead_audits a
            join public.leads l on l.lead_id = a.lead_id and l.organization_id = a.organization_id
           where a.organization_id = $1
+         union all
+         select 'client:' || client_id, 'project', 'Client added', name, '/clients', created_at
+           from public.clients where organization_id = $1
+         union all
+         select 'paid:' || invoice_id, 'activity', 'Invoice paid',
+                coalesce(invoice_number, invoice_id) || ' · ' || coalesce(client_name, '') || ' · ' || currency || ' ' || amount,
+                '/billing', paid_at
+           from public.invoices where organization_id = $1 and status = 'Paid' and paid_at is not null
          union all
          select 'log:' || audit_id, 'activity', action, resource, null, created_at
            from public.audit_logs where organization_id = $1

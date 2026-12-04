@@ -22,6 +22,7 @@ import {
   CheckCircle2,
 } from "lucide-react";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
+import { useCurrentUser, initials } from "@/lib/hooks/use-current-user";
 
 interface AppHeaderProps {
   onToggleMobileNav: () => void;
@@ -80,6 +81,7 @@ const DATE_OPTIONS = [
 ];
 
 export function AppHeader({ onToggleMobileNav, onDateRangeChange }: AppHeaderProps) {
+  const user = useCurrentUser();
   const router = useRouter();
   const searchParams = useSearchParams();
 
@@ -483,14 +485,14 @@ export function AppHeader({ onToggleMobileNav, onDateRangeChange }: AppHeaderPro
             aria-label="User profile menu"
             className="w-9 h-9 rounded-full bg-[#191B1A] dark:bg-white text-white dark:text-[#151B1A] flex items-center justify-center font-bold text-xs tracking-wider shadow-xs cursor-pointer hover:opacity-90 transition-opacity"
           >
-            RU
+            {initials(user?.name)}
           </button>
 
           {profileMenuOpen && (
             <div className="absolute right-0 mt-2 w-52 rounded-xl bg-white dark:bg-[#151D1A] border border-[#E2E8F0] dark:border-[#2B3532] shadow-xl py-1 text-xs z-30 divide-y divide-gray-100 dark:divide-[#232B29]">
               <div className="px-3 py-2.5">
-                <p className="font-bold text-[#171918] dark:text-white">Rudraksh</p>
-                <p className="text-[10px] text-gray-500 dark:text-gray-400">Founder • AgencyOS</p>
+                <p className="font-bold text-[#171918] dark:text-white truncate">{user?.name ?? "…"}</p>
+                <p className="text-[10px] text-gray-500 dark:text-gray-400 truncate">{[user?.role, user?.organizationName].filter(Boolean).join(" • ") || user?.email}</p>
               </div>
 
               <div className="py-1">

@@ -110,6 +110,10 @@ describe("invoices", () => {
     const paid = await move("Paid");
     expect(paid.status).toBe(200);
     expect(paid.body.invoice.paidAt).toBeTruthy();
+    const feed = await request(app).get("/api/v1/dashboard/activity").set("Authorization", A);
+    const titles = feed.body.activities.map((x: { title: string }) => x.title);
+    expect(titles).toContain("Invoice paid");
+    expect(titles).toContain("Client added");
     expect((await move("Cancelled")).status).toBe(422);
     expect((await move("Bogus")).status).toBe(400);
   });

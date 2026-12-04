@@ -1,0 +1,10 @@
+import { NextRequest } from "next/server";
+import { proxyToExpress } from "@/lib/api/express-proxy";
+
+type Ctx = { params: Promise<{ id: string }> };
+
+/** Change an invoice status (Draft → Pending → Paid/Overdue, or Cancelled). */
+export async function PATCH(req: NextRequest, { params }: Ctx) {
+  const { id } = await params;
+  return proxyToExpress(req, { path: `/billing/invoices/${encodeURIComponent(id)}` });
+}
