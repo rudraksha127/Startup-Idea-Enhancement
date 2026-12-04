@@ -9,6 +9,8 @@ const PUBLIC_API_PREFIXES = [
   "/api/auth/register",
   "/api/auth/logout",
   "/api/auth/me",
+  "/api/auth/invite",
+  "/api/auth/accept-invite",
   "/api/billing/webhook",
   "/api/n8n/webhook",
 ];
@@ -33,7 +35,8 @@ export async function middleware(req: NextRequest) {
   }
 
   // Allow public marketing and authentication pages
-  if (PUBLIC_PAGES.has(pathname)) {
+  // Invite acceptance pages are public: the link's one-time token is the credential.
+  if (PUBLIC_PAGES.has(pathname) || pathname.startsWith("/invite/")) {
     return applySecurityHeaders(NextResponse.next());
   }
 

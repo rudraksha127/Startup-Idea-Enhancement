@@ -42,7 +42,7 @@ const NAV_ITEMS = [
   { href: "/outreach", label: "Outreach", icon: Send },
   { href: "/clients", label: "Clients", icon: Building2 },
   { href: "/projects", label: "Projects", icon: FolderGit2 },
-  { href: "/templates", label: "Templates", icon: Layers },
+  { href: "/templates", label: "Packages", icon: Layers },
   { href: "/analytics", label: "Analytics", icon: BarChart3 },
   { href: "/billing", label: "Billing", icon: CreditCard },
   { href: "/team", label: "Team", icon: UserCheck },

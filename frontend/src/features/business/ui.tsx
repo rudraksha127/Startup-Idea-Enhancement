@@ -6,13 +6,27 @@ import { X, CheckCircle2, AlertCircle } from "lucide-react";
 /** Accessible modal: Escape closes, focus moves into the dialog. */
 export function Modal({ title, open, onClose, children }: { title: string; open: boolean; onClose: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
+  // Callers usually pass an inline onClose; keep the latest in a ref so the effects below
+  // run only when the dialog opens, not on every render (which used to steal focus mid-typing).
+  const closeRef = useRef(onClose);
+  useEffect(() => {
+    closeRef.current = onClose;
+  });
   useEffect(() => {
     if (!open) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && closeRef.current();
     window.addEventListener("keydown", onKey);
-    ref.current?.querySelector<HTMLElement>("input, select, textarea, button")?.focus();
     return () => window.removeEventListener("keydown", onKey);
-  }, [open, onClose]);
+  }, [open]);
+  useEffect(() => {
+    if (!open) return;
+    // First form field, else the first button that is not the close (X) button.
+    const root = ref.current;
+    const target =
+      root?.querySelector<HTMLElement>("input:not([readonly]), select, textarea") ??
+      root?.querySelector<HTMLElement>("input, button:not([aria-label='Close'])");
+    target?.focus();
+  }, [open]);
   if (!open) return null;
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>

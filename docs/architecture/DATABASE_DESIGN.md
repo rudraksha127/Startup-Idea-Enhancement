@@ -12,6 +12,12 @@
 > - `audit_logs` is append-only.
 > - These guarantees are verified by `tests/db/platform-schema.test.ts`, which runs on PGlite.
 >
+> Later migrations (applied in filename order):
+> - `20261203000002_webhook_events.sql`: processed webhook event ids, recorded in the same transaction as their effect (each event applies once).
+> - `20261203000003_lead_pipeline.sql`: `leads.stage` (Prospect → … → Won / Lost, CHECK) replaces `qualification_status`; append-only `lead_stage_events`; dedupe keys.
+> - `20261204000001_team_invites.sql` (4 Dec 2026): `users.status` (`active` | `invited`, default `active`), `users.invite_token_hash` (sha256 of the one-time token; the token itself is never stored) and `users.invite_expires_at`. A CHECK keeps them consistent (an invited user has a hash and an expiry; an active one has neither). A unique partial index covers the hash. Invited users cannot sign in.
+> - `20261204000002_service_packages.sql` (4 Dec 2026): `templates` become each organization's own service packages. Adds `organization_id` (FK, NOT NULL; the old shared demo rows with no organization are deleted) and `updated_at` with the `set_updated_at` trigger, plus an index on `organization_id`.
+>
 > The design below is the longer-term target. Changes towards it go in new migrations.
 
 ---

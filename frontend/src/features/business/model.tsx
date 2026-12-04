@@ -108,3 +108,12 @@ export const secondaryButton =
 export function compact<T extends Record<string, unknown>>(obj: T): Partial<T> {
   return Object.fromEntries(Object.entries(obj).filter(([, v]) => v !== "" && v !== undefined && v !== null)) as Partial<T>;
 }
+
+/** Error text from an already-parsed API error body (validation message first, then error). */
+export function bodyError(data: unknown, fallback: string): string {
+  const d = (data ?? {}) as { error?: unknown; message?: unknown };
+  if (d.error === "Validation failed" && typeof d.message === "string") return d.message;
+  if (typeof d.message === "string" && d.message && typeof d.error === "string" && d.error === "Forbidden") return d.message;
+  if (typeof d.error === "string" && d.error) return d.error;
+  return fallback;
+}
