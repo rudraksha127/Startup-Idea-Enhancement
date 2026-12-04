@@ -16,6 +16,8 @@ export function errorHandler(
   if (err instanceof ZodError) {
     return res.status(400).json({
       error: "Validation failed",
+      // The first problem in plain words, for the UI to show.
+      message: err.issues[0] ? `${err.issues[0].path.join(".") || "body"}: ${err.issues[0].message}` : undefined,
       requestId: reqId,
       details: err.format(),
     });
@@ -32,6 +34,12 @@ export function errorHandler(
 
   // Expected client errors (HttpError 4xx) are part of normal operation, not server faults.
   if (err instanceof HttpError && err.status < 500) {
+    return res.status(err.status).json({ ...err.details, error: err.message, code: err.code, requestId: reqId });
+  }
+
+  // Deliberate server-side refusals (e.g. 501 not implemented, 503 not configured) keep their code.
+  if (err instanceof HttpError) {
+    if (err.status !== 501) console.error(`[Error] [${reqId}] ${err.status} ${err.code ?? ""}: ${err.message}`);
     return res.status(err.status).json({ ...err.details, error: err.message, code: err.code, requestId: reqId });
   }
 

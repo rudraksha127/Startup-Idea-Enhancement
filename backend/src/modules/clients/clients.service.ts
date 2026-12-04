@@ -1,6 +1,8 @@
 import { ClientUpdateSchema } from "../../validators/update-schemas.js";
+import { createClientSchema } from "../../validators/business.validator.js";
 import { ClientsRepository } from "../../repositories/clients.repository.js";
 import { ClientRecord } from "../../infrastructure/persistence/records.js";
+import { newId } from "../../infrastructure/persistence/sql/rows.js";
 
 export interface GetClientsQuery {
   orgId?: string;
@@ -14,8 +16,7 @@ export class ClientsService {
       return { clients: [], total: 0 };
     }
 
-    const all = await ClientsRepository.findByOrg(params.orgId);
-    let clients = all;
+    let clients = await ClientsRepository.findByOrg(params.orgId);
 
     if (params.status && params.status !== "All") {
       clients = clients.filter((c) => c.status.toLowerCase() === params.status?.toLowerCase());
@@ -27,7 +28,8 @@ export class ClientsService {
         (c) =>
           c.name.toLowerCase().includes(q) ||
           (c.contactPerson && c.contactPerson.toLowerCase().includes(q)) ||
-          (c.email && c.email.toLowerCase().includes(q))
+          (c.email && c.email.toLowerCase().includes(q)) ||
+          (c.domain && c.domain.toLowerCase().includes(q))
       );
     }
 
@@ -38,21 +40,14 @@ export class ClientsService {
     return ClientsRepository.findById(id, orgId);
   }
 
-  static async createClient(data: Record<string, any>, orgId: string): Promise<ClientRecord> {
-    const clientId = `cli_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
+  /** Stores only the supplied fields. A new client has no projects until one is created. */
+  static async createClient(data: unknown, orgId: string): Promise<ClientRecord> {
+    const input = createClientSchema.parse(data ?? {});
     return ClientsRepository.create({
-      clientId,
+      clientId: newId("cli"),
       organizationId: orgId,
-      name: data.name || data.businessName || "New Client",
-      domain: data.domain || data.website || "",
-      type: data.type || data.category || "Professional Services",
-      location: data.location || "Indore, MP",
-      phone: data.phone || "+91 98110 00000",
-      email: data.email || `contact@${clientId}.com`,
-      contactPerson: data.contactPerson || "Primary Contact",
-      status: data.status || "Active",
-      totalValue: data.totalValue || 0,
-      projectsCount: data.projectsCount || 0,
+      ...input,
+      projectsCount: 0,
     });
   }
 

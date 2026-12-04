@@ -4,6 +4,13 @@ import { InvoicesRepository } from "../../repositories/invoices.repository.js";
 import { getDb } from "../../infrastructure/persistence/sql/database.js";
 import type { SqlExecutor } from "../../infrastructure/persistence/sql/executor.js";
 import { InvoiceRecord } from "../../infrastructure/persistence/records.js";
+import { ClientsRepository } from "../../repositories/clients.repository.js";
+import { newId } from "../../infrastructure/persistence/sql/rows.js";
+import {
+  createInvoiceSchema,
+  updateInvoiceStatusSchema,
+  INVOICE_TRANSITIONS,
+} from "../../validators/business.validator.js";
 
 export class BillingService {
   static async listInvoices(orgId: string, status?: string): Promise<InvoiceRecord[]> {
@@ -15,48 +22,63 @@ export class BillingService {
     return all.filter((inv) => inv.status.toLowerCase() === status.toLowerCase());
   }
 
-  static async createInvoice(orgId: string, data: {
-    clientName: string;
-    clientId?: string;
-    projectTitle?: string;
-    amount: number;
-    dueDate?: string;
-    currency?: string;
-    status?: "Paid" | "Pending" | "Overdue" | "Draft";
-    notes?: string;
-    lineItems?: any[];
-    clientEmail?: string;
-    paymentMethod?: string;
-  }): Promise<InvoiceRecord> {
-    const invoiceNumber = `INV-${new Date().getFullYear()}-${Math.floor(100 + Math.random() * 900)}`;
-    const invoiceId = `inv_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
+  /**
+   * Creates an invoice for an existing client of this organization. Invoice numbers are
+   * sequential per organization and year (INV-2026-0001), allocated under a row lock on the
+   * organization so two concurrent creates cannot take the same number.
+   */
+  static async createInvoice(orgId: string, data: unknown): Promise<InvoiceRecord> {
+    const input = createInvoiceSchema.parse(data ?? {});
+    const db = await getDb();
+    return db.tx(async (t) => {
+      const org = await t.query("select org_id from public.organizations where org_id = $1 for update", [orgId]);
+      if (org.rowCount === 0) throw new HttpError(404, "Organization not found", "ORG_NOT_FOUND");
+      const client = await ClientsRepository.findById(input.clientId, orgId, t);
+      if (!client) throw new HttpError(404, "Client not found", "CLIENT_NOT_FOUND");
 
-    return InvoicesRepository.create({
-      invoiceId,
-      organizationId: orgId,
-      clientId: data.clientId || `cli_${Date.now()}`,
-      clientName: data.clientName,
-      projectTitle: data.projectTitle || "Standard Agency Services",
-      invoiceNumber,
-      amount: data.amount,
-      currency: data.currency || "INR",
-      status: data.status || "Pending",
-      dueDate: data.dueDate || new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
-      paymentMethod: data.paymentMethod || "Bank Transfer",
+      const year = new Date().getUTCFullYear();
+      const prefix = `INV-${year}-`;
+      const { rows } = await t.query<{ n: number }>(
+        `select coalesce(max(substring(invoice_number from '^INV-[0-9]{4}-([0-9]+)$')::int), 0)::int as n
+         from public.invoices where organization_id = $1 and invoice_number like $2`,
+        [orgId, `${prefix}%`]
+      );
+      const invoiceNumber = `${prefix}${String((rows[0]?.n ?? 0) + 1).padStart(4, "0")}`;
+
+      return InvoicesRepository.create(
+        {
+          invoiceId: newId("inv"),
+          organizationId: orgId,
+          clientId: client.clientId,
+          clientName: client.name,
+          projectTitle: input.projectTitle,
+          invoiceNumber,
+          amount: input.amount,
+          currency: input.currency,
+          status: input.status,
+          dueDate: input.dueDate,
+          paymentMethod: input.paymentMethod,
+        },
+        t
+      );
     });
   }
 
-  static async updateInvoiceStatus(id: string, orgId: string, status: string): Promise<InvoiceRecord | null> {
+  /** Moves an invoice along INVOICE_TRANSITIONS. Marking Paid records when (a manual record of money received). */
+  static async updateInvoiceStatus(id: string, orgId: string, body: unknown): Promise<InvoiceRecord | null> {
+    const { status } = updateInvoiceStatusSchema.parse(body ?? {});
     const invoice = await InvoicesRepository.findById(id, orgId);
     if (!invoice) return null;
-
-    const normalizedStatus = status as InvoiceRecord["status"];
-    const updateData: Partial<InvoiceRecord> = {
-      status: normalizedStatus,
-      ...(normalizedStatus === "Paid" ? { paidAt: new Date().toISOString() } : {}),
-    };
-
-    return InvoicesRepository.update(invoice.invoiceId, orgId, updateData);
+    if (invoice.status === status) return invoice;
+    if (!INVOICE_TRANSITIONS[invoice.status].includes(status)) {
+      throw new HttpError(422, `An invoice cannot move from ${invoice.status} to ${status}`, "INVALID_TRANSITION", {
+        allowed: INVOICE_TRANSITIONS[invoice.status],
+      });
+    }
+    return InvoicesRepository.update(invoice.invoiceId, orgId, {
+      status,
+      ...(status === "Paid" ? { paidAt: new Date().toISOString() } : {}),
+    });
   }
 
   static async getBillingMetrics(orgId: string) {
@@ -83,17 +105,18 @@ export class BillingService {
     };
   }
 
-  static async createCheckoutSession(orgId: string, invoiceId: string) {
+  /**
+   * Online payment links are not implemented: there is no Stripe Checkout integration yet, and
+   * taking payments needs the founder's explicit go-ahead. Say so instead of returning a fake URL.
+   */
+  static async createCheckoutSession(orgId: string, invoiceId: string): Promise<never> {
     const invoice = await InvoicesRepository.findById(invoiceId, orgId);
-    return {
-      success: true,
-      invoiceId,
-      amount: invoice?.amount || 0,
-      currency: invoice?.currency || "INR",
-      gateway: "Stripe Checkout (API v2024-12)",
-      paymentUrl: `https://checkout.agencyos.io/pay/${invoiceId}?sandbox=true`,
-      status: "INITIATED",
-    };
+    if (!invoice) throw new HttpError(404, "Invoice not found", "NOT_FOUND");
+    throw new HttpError(
+      501,
+      "Online payment links are not available yet. Record payments received by marking the invoice Paid.",
+      "PAYMENTS_NOT_AVAILABLE"
+    );
   }
 
   /**

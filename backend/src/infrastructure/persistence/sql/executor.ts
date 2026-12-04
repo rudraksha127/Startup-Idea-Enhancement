@@ -116,7 +116,8 @@ export class PgliteExecutor implements SqlExecutor {
     return this.run(async () => {
       const target = this.txHandle ?? this.db;
       const res = await target.query<T>(text, params as unknown[], { parsers: PGLITE_PARSERS });
-      return { rows: res.rows, rowCount: res.affectedRows ?? res.rows.length };
+      // Match pg: SELECT reports the rows returned (PGlite reports affectedRows = 0 for SELECT).
+      return { rows: res.rows, rowCount: Math.max(res.affectedRows ?? 0, res.rows.length) };
     });
   }
 

@@ -7,6 +7,13 @@ import { InvoicesRepository } from "../../backend/src/repositories/invoices.repo
 import { signTimestamped } from "../../backend/src/common/webhook-signature.js";
 import { OrganizationsRepository } from "../../backend/src/repositories/organizations.repository.js";
 import { getDb } from "../../backend/src/infrastructure/persistence/sql/database.js";
+import { ClientsService } from "../../backend/src/modules/clients/clients.service.js";
+
+/** Invoices belong to a real client of the organization. */
+async function invoiceFor(orgId: string, clientName: string, amount: number) {
+  const client = await ClientsService.createClient({ name: clientName }, orgId);
+  return BillingService.createInvoice(orgId, { clientId: client.clientId, amount, status: "Pending" });
+}
 
 beforeAll(async () => {
   for (const orgId of ["org_forgery_target", "org_webhook_ok", "org_owner", "org_other"]) {
@@ -41,7 +48,7 @@ describe("Stripe billing webhook (S1: forged events must be rejected)", () => {
   });
 
   it("rejects an event with a forged signature and leaves the invoice unpaid", async () => {
-    const invoice = await BillingService.createInvoice("org_forgery_target", { clientName: "Victim", amount: 1000 });
+    const invoice = await invoiceFor("org_forgery_target", "Victim", 1000);
     const res = await post(
       {
         id: "evt_forged_" + Date.now(),
@@ -76,7 +83,7 @@ describe("Stripe billing webhook (S1: forged events must be rejected)", () => {
   });
 
   it("marks the invoice Paid for a correctly signed checkout.session.completed", async () => {
-    const invoice = await BillingService.createInvoice("org_webhook_ok", { clientName: "Webhook Test Client", amount: 1500 });
+    const invoice = await invoiceFor("org_webhook_ok", "Webhook Test Client", 1500);
     const eventId = "evt_test_checkout_" + Date.now();
     const res = await signedPost({
       id: eventId,
@@ -99,7 +106,7 @@ describe("Stripe billing webhook (S1: forged events must be rejected)", () => {
   });
 
   it("does not let a signed event for one org change another org's invoice", async () => {
-    const invoice = await BillingService.createInvoice("org_owner", { clientName: "Owner Client", amount: 900 });
+    const invoice = await invoiceFor("org_owner", "Owner Client", 900);
     const res = await signedPost({
       id: "evt_crossorg_" + Date.now(),
       type: "invoice.paid",
@@ -133,7 +140,7 @@ describe("Stripe billing webhook (S1: forged events must be rejected)", () => {
   });
 
   it("does not record an event whose processing failed, so the provider's retry is applied", async () => {
-    const invoice = await BillingService.createInvoice("org_webhook_ok", { clientName: "Retry", amount: 10 });
+    const invoice = await invoiceFor("org_webhook_ok", "Retry", 10);
     const eventId = "evt_retry_" + Date.now();
     const body = {
       id: eventId,

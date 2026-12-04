@@ -12,6 +12,13 @@ beforeAll(async () => {
   }
 });
 
+/** Invoices are raised against a real client of the organization. */
+async function newClient(name: string): Promise<string> {
+  const res = await request(app).post("/api/v1/clients").set("Authorization", authHeader).send({ name });
+  expect(res.status).toBe(201);
+  return res.body.data.clientId;
+}
+
 const authHeader = `Bearer ${jwt.sign(
   {
     userId: "test-user-id",
@@ -35,7 +42,7 @@ describe("Billing & Website Templates Modules", () => {
     await request(app)
       .post("/api/v1/billing/invoices")
       .set("Authorization", authHeader)
-      .send({ clientName: "Listed Client", projectTitle: "Site", amount: 1000, status: "Pending" });
+      .send({ clientId: await newClient("Listed Client"), projectTitle: "Site", amount: 1000, status: "Pending" });
     const res = await request(app)
       .get("/api/v1/billing/invoices")
       .set("Authorization", authHeader);
@@ -50,10 +57,10 @@ describe("Billing & Website Templates Modules", () => {
       .post("/api/v1/billing/invoices")
       .set("Authorization", authHeader)
       .send({
-        clientName: "Test Bistro Client",
+        clientId: await newClient("Test Bistro Client"),
         projectTitle: "Next.js 15 Website",
         amount: 55000,
-        dueDate: "30 May 2026",
+        dueDate: "2026-05-30",
         status: "Pending",
       });
 

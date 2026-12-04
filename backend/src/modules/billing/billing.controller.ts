@@ -19,8 +19,7 @@ export class BillingController {
   static updateInvoiceStatus = async (req: Request, res: Response) => {
     const orgId = await resolveOrgId(req);
     const id = extractId(req.params.id);
-    const { status } = req.body;
-    const invoice = await BillingService.updateInvoiceStatus(id, orgId, status);
+    const invoice = await BillingService.updateInvoiceStatus(id, orgId, req.body);
     if (!invoice) {
       return res.status(404).json({ error: "Invoice not found" });
     }
@@ -36,8 +35,7 @@ export class BillingController {
   static createCheckout = async (req: Request, res: Response) => {
     const orgId = await resolveOrgId(req);
     const id = extractId(req.params.id);
-    const result = await BillingService.createCheckoutSession(orgId, id);
-    return res.status(200).json(result);
+    await BillingService.createCheckoutSession(orgId, id);
   };
 
   static handleWebhook = async (req: Request, res: Response) => {

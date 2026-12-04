@@ -86,6 +86,7 @@ export const STAGE_STYLE: Record<LeadStage, string> = {
 export async function apiError(res: Response, fallback: string): Promise<string> {
   try {
     const data = await res.json();
+    if (data?.error === "Validation failed" && typeof data.message === "string") return data.message;
     if (typeof data?.error === "string") return data.error;
   } catch {
     /* not JSON */

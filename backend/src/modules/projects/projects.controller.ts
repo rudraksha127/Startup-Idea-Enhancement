@@ -5,7 +5,8 @@ import { resolveOrgId, extractId } from "../../common/resolve-org.js";
 export class ProjectsController {
   static getProjects = async (req: Request, res: Response) => {
     const orgId = await resolveOrgId(req);
-    const projects = await ProjectsService.getProjects(orgId);
+    const clientId = typeof req.query.clientId === "string" ? req.query.clientId : undefined;
+    const projects = await ProjectsService.getProjects(orgId, clientId);
     return res.status(200).json({ projects });
   };
 
