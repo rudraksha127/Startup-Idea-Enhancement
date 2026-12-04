@@ -1,6 +1,7 @@
 import { Request, Response } from "express";
 import { z } from "zod";
 import { N8nService } from "./n8n.service.js";
+import { DiscoveryService } from "../discovery/discovery.service.js";
 import { HttpError } from "../../common/http-error.js";
 import { safeEqualHex, verifyTimestampedSignature } from "../../common/webhook-signature.js";
 import { OrganizationsRepository } from "../../repositories/organizations.repository.js";
@@ -97,6 +98,16 @@ export class N8nController {
     const prospects = Array.isArray(body.prospects) ? body.prospects : [];
     const result = await N8nService.handleProspectSyncWebhook(orgId, prospects);
     return res.status(200).json(result);
+  };
+
+  /**
+   * Signed wake-up for daily discovery, for hosts that sleep the API (the in-process timer then
+   * never fires). Runs the same idempotent tick: at most one run per search per day.
+   */
+  static handleDiscoveryTick = async (req: Request, res: Response) => {
+    authenticateN8nWebhook(req);
+    const result = await DiscoveryService.tick();
+    return res.status(200).json({ success: true, ...result });
   };
 
   static triggerWorkflow = async (req: Request, res: Response) => {

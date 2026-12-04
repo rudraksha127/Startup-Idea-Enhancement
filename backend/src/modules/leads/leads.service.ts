@@ -12,12 +12,15 @@ import { runBackendWebsiteAudit } from "./website-audit-engine.js";
 import { STAGES, allowedNextStages, canTransition, isStage, type Stage } from "./stages.js";
 import { companyDomain, normalizeEmail, normalizePhone, normalizeWebsite } from "./normalize.js";
 import { csvCell, parseLeadImport, toCsv } from "./csv.js";
+import { DISCOVERY_SOURCE, istDate, istDayStart } from "../discovery/time.js";
 
 export interface GetLeadsQuery {
   orgId: string;
   search?: string;
   stage?: string;
   category?: string;
+  /** Only leads created by daily discovery today (IST). */
+  newToday?: boolean;
   page?: number;
   limit?: number;
 }
@@ -124,6 +127,7 @@ export class LeadsService {
         stage,
         category,
         search: params.search?.trim() || undefined,
+        ...(params.newToday ? { source: DISCOVERY_SOURCE, createdFrom: istDayStart(istDate(new Date())) } : {}),
         limit,
         offset: (page - 1) * limit,
       }),

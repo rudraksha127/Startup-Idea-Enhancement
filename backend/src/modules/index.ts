@@ -14,6 +14,7 @@ import { dashboardModule } from "./dashboard/index.js";
 import { analyticsModule } from "./analytics/index.js";
 import { settingsModule } from "./settings/index.js";
 import { mapsModule } from "./maps/index.js";
+import { discoveryModule } from "./discovery/index.js";
 import { templatesModule } from "./templates/index.js";
 import { billingModule } from "./billing/index.js";
 import { integrationsModule } from "./integrations/index.js";
@@ -43,6 +44,7 @@ export const activeModules: AppModule[] = [
   analyticsModule,
   settingsModule,
   mapsModule,
+  discoveryModule,
   templatesModule,
   billingModule,
   integrationsModule,

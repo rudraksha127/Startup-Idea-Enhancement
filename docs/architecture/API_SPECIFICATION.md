@@ -170,6 +170,16 @@ The following 15 Route Handlers are implemented and verified in `src/app/api/`:
 - `GET /leads/audits` → `{ audits[] }`: the organization's stored audits, newest first (`auditId, leadId, businessName, website, performanceScore, seoScore, accessibilityScore, mobileScore, detectedTech[], issues[], createdAt`). Next: `GET /api/audits`. Audits run per lead: `POST /leads/:leadId/audit` (an unreachable site stores nothing and returns `audit: null, dataMode: "unreachable"`).
 - `GET /search?q=` → `{ results[] }` (`id, type lead|client|project, title, subtitle, href`) over the organization's own leads, clients and projects; `%`/`_` matched literally; fewer than 2 characters → empty. Next: `GET /api/search`.
 
+### 3.9 Daily discovery (Express `/api/v1/discovery`, proxied by Next `/api/discovery/*`) — 4 Dec 2026
+- `GET /discovery/searches` → `{ searches[], dailySearches, placesConfigured }`; each search `searchId, query, city, active, nextPageToken?, lastRunAt?`.
+- `POST /discovery/searches` `{ query, city }` (owner/admin) → 201 `{ search }`; 400 invalid; 409 `DUPLICATE_SEARCH` (same query and city, case-insensitive).
+- `PATCH /discovery/searches/:id` `{ active?, query?, city? }` and `DELETE /discovery/searches/:id` (owner/admin); another organization's id → 404.
+- `PUT /discovery/settings` `{ dailySearches: 1–20 }` (owner/admin).
+- `GET /discovery/runs` → `{ runs[] }` (newest first): `runId, query, city, runDate (IST), trigger schedule|manual, status running|completed|failed|skipped, found, newLeads, duplicates, audited, noWebsite, errors, error?`.
+- `POST /discovery/run` (owner/admin, rate-limited) → `{ runDate, dailySearches, runs[], leads[] }`: runs today's due searches in the same daily slots as the scheduler (a search already run today is not run again; a skipped slot can be retried).
+- `POST /n8n/webhook/discovery-tick` (n8n HMAC or `x-n8n-secret`; 503 without `N8N_WEBHOOK_SECRET`) → `{ orgs, summaries }`: the scheduler tick, for hosts that sleep the API.
+- `GET /leads?new=today` → only leads added by daily discovery since the start of today (IST), best score first.
+
 ### 3.6 Outreach (Express `/api/v1/outreach`, proxied by Next `/api/outreach/*`) — 4 Dec 2026
 AgencyOS never sends. Every forward step re-checks the opt-out list (409 `SUPPRESSED`).
 - `GET /outreach/messages?status=&leadId=` → `{ messages[], counts{status: n} }`. Each message: `id, leadId, businessName, channel (Email|WhatsApp), recipient, subject, body, status, approvedBy, approvedAt, rejectedReason, sentAt, createdAt, updatedAt, suppressed`.

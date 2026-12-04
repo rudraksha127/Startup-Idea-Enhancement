@@ -13,6 +13,7 @@ export class LeadsController {
       search: str(req.query.search),
       stage: str(req.query.stage),
       category: str(req.query.category),
+      newToday: str(req.query.new) === "today",
       page: parseInt(str(req.query.page) || "1", 10) || 1,
       limit: parseInt(str(req.query.limit) || "10", 10) || 10,
     });

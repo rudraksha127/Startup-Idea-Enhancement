@@ -24,6 +24,9 @@ The plan is in [IMPLEMENTATION_ROADMAP.md](IMPLEMENTATION_ROADMAP.md).
 | D-source | No Google Maps scraping. The official Places API (New) only | AGENTS.md rule 6 |
 | D-campaigns | Campaigns dropped: no table, no API. Outreach is tracked per message; analytics come from message rows | Founder, 4 Dec 2026 |
 | D-places-storage | "Add as lead" from Map Explorer stores only Google's place ID, the name, the business type and the city. Phone, website and rating are not copied from Google; the founder checks the Google listing and types them in. No live Place Details lookups | Founder, 4 Dec 2026 (Maps Platform terms §3.2.3) |
+| D-discovery | Daily discovery runs inside the Express API: saved searches, about 60 businesses a day (3 searches × 20; adjustable 1–20 searches), each new business audited and scored automatically, one Telegram summary a day. Google's website, rating and review count are used in memory only; what is stored is our own audit and score with bucketed reasons. Nobody is contacted | Founder, 4 Dec 2026 |
+| D-contacts | Contact details for discovered leads come from what the business publishes on its own website (found during the audit visit), stored with source page and date. Nothing guessed; leads without a website stay manual (Inc 4b, not built yet) | Founder, 4 Dec 2026 |
+| D-outreach-playbook | Cold first-touch outreach: the founder approves an outreach playbook once (sender, audience rules, templates, follow-ups, daily limit); after that sending runs within its limits and pauses itself on bounce/complaint/provider problems. Supersedes the per-message approval of D-outreach for cold first-touch once built (Inc 4c/4d). Live sending only after the founder's explicit go-live | Founder, 4 Dec 2026 |
 
 ## Increment status
 | Increment | Status | Evidence |
@@ -32,9 +35,16 @@ The plan is in [IMPLEMENTATION_ROADMAP.md](IMPLEMENTATION_ROADMAP.md).
 | 1 — critical security fixes | DONE (S1–S9) | `a26b435` S1, `7e0d374` S2, `24f3788` S3/S4, `6a77661` S5/S6, `9e54de0` S7, `7906123` S8, `4c71381` S9 — see [SECURITY_ASSESSMENT.md](SECURITY_ASSESSMENT.md) |
 | 2 — real persistence | DONE (verified on PGlite; Supabase BLOCKED) | `adff2c9` SqlExecutor + fail-closed `DATABASE_URL`; `57adca8` orgs/users + atomic credits (S10); `c416f8b` leads; `c522972` clients/projects/invoices; `d3d952f` all remaining repositories, Catalyst + SDK + supabase-js removed; `f919cc5` durable Stripe webhook de-duplication |
 | 3 — one API path from the UI | IN PROGRESS | `915595d` leads (stages, dedupe, notes, CSV, idempotent convert); `c0c495e` leads UI; `751ddbe` dashboard; `d33f8b1`/`861973e` clients, projects, billing; `019e568`/`29e97b1` settings, team invites, service packages, integrations; `ba809af` outreach workflow + opt-out list + analytics; Inc 3.9 Map Explorer live-only, agents honest, audits/search on Express, Mongo removed (this commit) |
-| 4 — discover → convert slice | PENDING | — |
+| 4a — daily discovery + qualification | DONE (local; live Google/Telegram BLOCKED on keys) | Migration `20261205000001_discovery.sql`; `backend/src/modules/discovery/*`; `/discovery` page; `tests/unit/discovery.test.ts` (17 tests) |
+| 4b–4g — contacts, playbook, sending, replies, handoff, funnel dashboard | PENDING | Plan: re-plan of 4 Dec 2026 (below) |
 
 ## Last verified test run
+4 Dec 2026, Inc 4a (daily discovery):
+- `npx vitest run` → **36 files, 272/272 passed** (17 new discovery tests: minimal storage, one run per search per day incl. concurrency, skipped/retry without key, no credits, refund on Google failure, audits stored/unreachable not, bucketed reasons, one Telegram summary a day, no-op without token, signed wake-up webhook, RBAC, tenant isolation, "new today" filter)
+- `npx eslint frontend/src`, `npm run typecheck:all`, `npm run build:api`, `npm run build:frontend` → all exit 0
+- Browser (local Express + PGlite): `/discovery` adds a saved search; "Run today's searches now" without a Places key records a `skipped` run with the reason; `/leads?new=today` opens with the filter on (0 leads, correct). Live Google and Telegram calls: BLOCKED (no keys).
+
+Earlier:
 4 Dec 2026, Inc 3.9 (Map Explorer, agents, audits/search, Mongo removal):
 - `npx vitest run` → **35 files, 255/255 passed** (after dropping campaigns, Inc 3.10)
 - `npx eslint frontend/src` → exit 0; `npm run typecheck:all` → exit 0
@@ -49,10 +59,12 @@ Still to do in Increment 3:
 ## Blocked (needs the founder)
 - **Supabase project and connection string** in the local `.env`. This is needed to verify against real Supabase. Until then, persistence is verified on PGlite only.
 - **API keys** for Google Places, Gemini, Claude and OpenAI. Until then, business search is off (clearly stated in the UI) and agents use fixed rules only.
-- **Where Express is hosted** (today: Catalyst AppSail via `catalyst.json`). Nothing is deployed without approval.
+- **Where Express is hosted** (today: Catalyst AppSail via `catalyst.json`). Nothing is deployed without approval. If the host sleeps idle apps, set up a morning call to the signed `POST /api/v1/n8n/webhook/discovery-tick` (n8n schedule or host cron).
+- **Telegram bot** (`TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`) for the daily summary.
+- **Sending domain and email provider** (getkodaro.com not bought yet) before any outreach can be sent; then 2–3 weeks of inbox warm-up.
 
 ## Next concrete action
-Close Increment 3 (notifications) and start Increment 4 (discover → audit → qualify → convert slice, with a Places key).
+Increment 4b: contact enrichment from the business's own website (D-contacts). Then 4c playbook, 4d send path (dry-run until go-live), 4e replies/follow-ups, 4f founder handoff, 4g acquisition dashboard. Funnel math and capacity limits: [MONTHLY_30_40_100_CLIENT_FUNNEL_MODEL.md](MONTHLY_30_40_100_CLIENT_FUNNEL_MODEL.md), [DELIVERY_CAPACITY_ASSESSMENT.md](DELIVERY_CAPACITY_ASSESSMENT.md).
 
 Local run without Supabase: set `DATABASE_URL=pglite:./.data/agencyos` in `backend/.env` (the migrations are applied automatically).
 

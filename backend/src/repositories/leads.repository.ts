@@ -35,7 +35,7 @@ const likeEscape = (s: string) => s.replace(/[\\%_]/g, (c) => "\\" + c);
 export class LeadsRepository {
   static async findByOrg(
     orgId: string,
-    options: { search?: string; category?: string; stage?: string; limit?: number; offset?: number } = {},
+    options: { search?: string; category?: string; stage?: string; source?: string; createdFrom?: Date; limit?: number; offset?: number } = {},
     q?: SqlExecutor
   ): Promise<{ leads: LeadRecord[]; total: number }> {
     const db = q ?? (await getDb());
@@ -48,6 +48,14 @@ export class LeadsRepository {
     if (options.category) {
       params.push(options.category);
       where.push(`lower(category) = lower($${params.length})`);
+    }
+    if (options.source) {
+      params.push(options.source);
+      where.push(`source = $${params.length}`);
+    }
+    if (options.createdFrom) {
+      params.push(options.createdFrom.toISOString());
+      where.push(`created_at >= $${params.length}::timestamptz`);
     }
     if (options.search) {
       params.push(`%${likeEscape(options.search)}%`);

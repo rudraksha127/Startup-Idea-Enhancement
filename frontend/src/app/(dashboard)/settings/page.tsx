@@ -43,7 +43,8 @@ interface WebhookInfo {
   note: string;
 }
 
-const LIVE_CHECKS = new Set(["database", "gemini", "openai"]);
+// "telegram" sends one test message to the founder's own chat.
+const LIVE_CHECKS = new Set(["database", "gemini", "openai", "telegram"]);
 
 const STATUS_LABEL: Record<IntegrationStatus, { text: string; style: string }> = {
   CONNECTED: { text: "Connected", style: "bg-emerald-50 text-emerald-700 border-emerald-200" },

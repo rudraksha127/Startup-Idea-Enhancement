@@ -40,6 +40,7 @@ export default function LeadsPage() {
   const [actionError, setActionError] = useState<string | null>(null);
 
   const [stage, setStage] = useState<string>("All");
+  const [newToday, setNewToday] = useState(searchParams.get("new") === "today");
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
 
@@ -63,6 +64,7 @@ export default function LeadsPage() {
       const params = new URLSearchParams({ page: String(page), limit: String(PAGE_SIZE) });
       if (stage !== "All") params.set("stage", stage);
       if (search) params.set("search", search);
+      if (newToday) params.set("new", "today");
       const res = await fetch(`/api/leads?${params.toString()}`, { cache: "no-store" });
       if (!res.ok) {
         setLoadError(await apiError(res, "Could not load leads"));
@@ -77,7 +79,7 @@ export default function LeadsPage() {
     } finally {
       setLoading(false);
     }
-  }, [page, stage, search]);
+  }, [page, stage, search, newToday]);
 
   useEffect(() => {
     fetchLeads();
@@ -111,7 +113,7 @@ export default function LeadsPage() {
   ];
 
   const tabs = [{ key: "All", label: "All" }, ...STAGES.map((s) => ({ key: s, label: s }))];
-  const isFiltered = stage !== "All" || search !== "";
+  const isFiltered = stage !== "All" || search !== "" || newToday;
 
   return (
     <div className="space-y-5">
@@ -177,7 +179,22 @@ export default function LeadsPage() {
         })}
       </div>
 
-      <div className="relative max-w-md">
+      <div className="flex flex-wrap items-center gap-3">
+      <button
+        type="button"
+        aria-pressed={newToday}
+        onClick={() => {
+          setNewToday((v) => !v);
+          setPage(1);
+        }}
+        className={`h-9 px-3 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 ${
+          newToday ? "bg-[#171918] text-white border-[#171918]" : "bg-white text-[#171918] border-[#E7E7E2] hover:bg-gray-50"
+        }`}
+        title="Leads added by today's daily discovery, best score first"
+      >
+        New today (daily discovery)
+      </button>
+      <div className="relative max-w-md flex-1 min-w-[14rem]">
         <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
         <input
           type="search"
@@ -187,6 +204,7 @@ export default function LeadsPage() {
           aria-label="Search leads"
           className="w-full pl-9 pr-3 py-1.5 text-xs rounded-lg border border-[#E7E7E2] bg-white focus:outline-none focus:ring-1 focus:ring-[#171918]"
         />
+      </div>
       </div>
 
       {actionError && (

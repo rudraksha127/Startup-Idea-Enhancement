@@ -22,6 +22,7 @@ import {
   Sparkles,
   ShieldCheck,
   UserCheck,
+  Radar,
 } from "lucide-react";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { useCurrentUser, initials } from "@/lib/hooks/use-current-user";
@@ -36,6 +37,7 @@ const NAV_ITEMS = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { href: "/leads", label: "Leads", icon: Users, showBadge: true },
   { href: "/map-explorer", label: "Map Explorer", icon: Compass },
+  { href: "/discovery", label: "Daily discovery", icon: Radar },
   { href: "/ai-agents", label: "AI Agents", icon: Bot },
   { href: "/audits", label: "Site Audits", icon: ShieldCheck },
   { href: "/website-builder", label: "Website Builder", icon: Sparkles },

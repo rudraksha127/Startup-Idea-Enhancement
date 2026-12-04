@@ -61,7 +61,12 @@ describe("Integrations, Lead Audit & Outreach Capabilities", () => {
     const res = await request(app).get("/api/v1/integrations/diagnostics").set("Authorization", `Bearer ${token}`);
     expect(res.status).toBe(200);
     const paths = res.body.data.webhooks.map((w: { path: string }) => w.path);
-    expect(paths).toEqual(["/api/v1/billing/webhook", "/api/v1/n8n/webhook/lead-audit", "/api/v1/n8n/webhook/prospect-sync"]);
+    expect(paths).toEqual([
+      "/api/v1/billing/webhook",
+      "/api/v1/n8n/webhook/lead-audit",
+      "/api/v1/n8n/webhook/prospect-sync",
+      "/api/v1/n8n/webhook/discovery-tick",
+    ]);
     const facts = Object.fromEntries(res.body.data.compliance.map((f: { id: string; inPlace: boolean }) => [f.id, f.inPlace]));
     expect(facts.no_maps_scraping).toBe(true);
     // Still no send path; the opt-out list exists since Inc 3.8.

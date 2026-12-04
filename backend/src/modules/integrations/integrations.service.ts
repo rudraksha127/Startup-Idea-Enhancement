@@ -1,6 +1,7 @@
 import { getDb } from "../../infrastructure/persistence/sql/database.js";
 import { HttpError } from "../../common/http-error.js";
 import { complianceFacts } from "../../common/compliance.js";
+import { sendTelegram, telegramConfigured } from "../../integrations/telegram.js";
 
 /**
  * CONNECTED: a live check succeeded just now.
@@ -14,7 +15,7 @@ export type IntegrationStatus = "CONNECTED" | "CONFIGURED" | "NOT_CONFIGURED" | 
 export interface IntegrationResult {
   id: string;
   provider: string;
-  category: "Database" | "AI" | "Maps" | "Payments" | "Automation" | "Email";
+  category: "Database" | "AI" | "Maps" | "Payments" | "Automation" | "Email" | "Notifications";
   status: IntegrationStatus;
   /** What this enables in AgencyOS. */
   usedFor: string;
@@ -95,6 +96,22 @@ async function checkOpenAI(live: boolean): Promise<IntegrationResult> {
   }
 }
 
+/** Sends one test message to the founder's own chat (the only recipient Telegram is used for). */
+async function checkTelegram(): Promise<IntegrationResult> {
+  const base = configOnly().find((p) => p.id === "telegram")!;
+  if (!telegramConfigured()) return base;
+  const start = Date.now();
+  const r = await sendTelegram("AgencyOS test message: Telegram alerts are working.");
+  return r.sent
+    ? { ...base, status: "CONNECTED", latencyMs: Date.now() - start, message: "Test message sent to your chat.", checkedAt: now() }
+    : {
+        ...base,
+        status: "FAILED",
+        message: r.reason === "rejected" ? `Telegram refused the message (HTTP ${r.status}); check the token and chat ID.` : "Telegram could not be reached.",
+        checkedAt: now(),
+      };
+}
+
 function configOnly(): IntegrationResult[] {
   const maps = hasValue(process.env.GOOGLE_MAPS_SERVER_KEY) || hasValue(process.env.GOOGLE_MAPS_API_KEY);
   const stripe = hasValue(process.env.STRIPE_WEBHOOK_SECRET);
@@ -140,6 +157,18 @@ function configOnly(): IntegrationResult[] {
       checkedAt: now(),
     },
     {
+      id: "telegram",
+      provider: "Telegram",
+      category: "Notifications",
+      status: telegramConfigured() ? "CONFIGURED" : "NOT_CONFIGURED",
+      usedFor: "Daily discovery summary to your own Telegram chat",
+      env: ["TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID"],
+      message: telegramConfigured()
+        ? "Bot token and chat ID set. \"Test\" sends one message to that chat."
+        : "Not set: the daily summary is not sent (the runs still show on the Daily discovery page).",
+      checkedAt: now(),
+    },
+    {
       id: "email",
       provider: "Email sending",
       category: "Email",
@@ -167,6 +196,8 @@ export class IntegrationsService {
         return checkGemini(true);
       case "openai":
         return checkOpenAI(true);
+      case "telegram":
+        return checkTelegram();
       default: {
         const found = configOnly().find((p) => p.id === providerId);
         if (!found) throw new HttpError(404, "Unknown provider", "UNKNOWN_PROVIDER");
@@ -185,6 +216,7 @@ export class IntegrationsService {
         { path: "/api/v1/billing/webhook", service: "Stripe", accepting: stripe, note: stripe ? "Verifies signature and timestamp" : "Refuses all events: secret not set" },
         { path: "/api/v1/n8n/webhook/lead-audit", service: "n8n audit results", accepting: n8n, note: n8n ? "Verifies HMAC over the raw body" : "Refuses all events: secret not set" },
         { path: "/api/v1/n8n/webhook/prospect-sync", service: "n8n prospect sync", accepting: n8n, note: n8n ? "Verifies HMAC over the raw body" : "Refuses all events: secret not set" },
+        { path: "/api/v1/n8n/webhook/discovery-tick", service: "Daily discovery wake-up", accepting: n8n, note: n8n ? "Verifies HMAC over the raw body" : "Refuses all events: secret not set" },
       ],
       compliance: complianceFacts(),
       inspectedAt: now(),
