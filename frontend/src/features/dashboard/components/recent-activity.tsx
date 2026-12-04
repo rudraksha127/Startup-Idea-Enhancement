@@ -9,6 +9,20 @@ interface ActivityItem {
   title: string;
   detail: string;
   time: string;
+  href?: string | null;
+}
+
+function relativeTime(iso: string): string {
+  const t = Date.parse(iso);
+  if (Number.isNaN(t)) return iso;
+  const mins = Math.round((Date.now() - t) / 60000);
+  if (mins < 1) return "just now";
+  if (mins < 60) return `${mins}m ago`;
+  const hrs = Math.round(mins / 60);
+  if (hrs < 24) return `${hrs}h ago`;
+  const days = Math.round(hrs / 24);
+  if (days < 30) return `${days}d ago`;
+  return new Date(t).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
 }
 
 export function RecentActivity({ activities }: { activities?: ActivityItem[] }) {
@@ -26,6 +40,8 @@ export function RecentActivity({ activities }: { activities?: ActivityItem[] }) 
         return <Reply size={14} className="text-indigo-600 dark:text-indigo-400" />;
       case "project":
         return <FolderPlus size={14} className="text-amber-600 dark:text-amber-400" />;
+      case "stage":
+        return <ArrowRight size={14} className="text-sky-600 dark:text-sky-400" />;
       case "ai":
       case "audit":
         return <Bot size={14} className="text-emerald-600 dark:text-emerald-400" />;
@@ -63,15 +79,9 @@ export function RecentActivity({ activities }: { activities?: ActivityItem[] }) 
         <div className="flex items-center justify-between mb-4">
           <div className="flex items-center gap-2">
             <span className={`w-2 h-2 rounded-full ${items.length > 0 ? "bg-emerald-500" : "bg-gray-300 dark:bg-gray-600"}`} />
-            <h3 className="text-sm font-bold text-[#171918] dark:text-white">Live Activities</h3>
-            <span className="sr-only">Recent Activity</span>
-          </div>
-          <Link
-            href="/outreach"
-            className="text-xs font-semibold text-gray-500 dark:text-gray-400 hover:text-[#171918] dark:hover:text-white inline-flex items-center gap-1 transition-colors"
-          >
-            View All <ArrowRight size={12} />
-          </Link>
+            <h3 className="text-sm font-bold text-[#171918] dark:text-white">Recent Activity</h3>
+                      </div>
+
         </div>
 
         {items.length === 0 ? (
@@ -80,16 +90,16 @@ export function RecentActivity({ activities }: { activities?: ActivityItem[] }) 
               <Activity size={16} />
             </div>
             <p className="text-xs font-semibold text-[#171918] dark:text-white">
-              No operational activities yet
+              No activity yet
             </p>
             <p className="text-[11px] text-gray-400 dark:text-gray-500 max-w-xs mt-0.5 mb-3">
-              Real-time events will populate as AI agents discover leads, send campaigns, and clients reply.
+              Leads you add, stage moves, audits and conversions appear here.
             </p>
             <Link
-              href="/ai-agents"
+              href="/leads"
               className="px-3 py-1 rounded-md bg-[#111614] dark:bg-white text-white dark:text-[#111614] text-[11px] font-semibold hover:opacity-90 transition-opacity shadow-2xs"
             >
-              Launch Agents →
+              Go to leads →
             </Link>
           </div>
         ) : (
@@ -97,7 +107,7 @@ export function RecentActivity({ activities }: { activities?: ActivityItem[] }) 
             {items.map((item) => (
               <Link
                 key={item.id}
-                href={getItemHref(item.type)}
+                href={item.href || getItemHref(item.type)}
                 className="flex items-start gap-3 text-xs p-1.5 -mx-1.5 rounded-lg hover:bg-gray-50 dark:hover:bg-[#1D2523] transition-colors group cursor-pointer"
               >
                 <span className="w-8 h-8 rounded-lg bg-gray-50 dark:bg-[#121816] border border-gray-100 dark:border-[#22302B] flex items-center justify-center shrink-0 mt-0.5 group-hover:scale-105 transition-transform">
@@ -109,7 +119,7 @@ export function RecentActivity({ activities }: { activities?: ActivityItem[] }) 
                       {item.title}
                     </span>
                     <span className="text-[10px] text-gray-400 dark:text-gray-500 shrink-0">
-                      {item.time}
+                      {relativeTime(item.time)}
                     </span>
                   </div>
                   <p className="text-[11px] text-[#68717D] dark:text-[#9AA29E] truncate mt-0.5">

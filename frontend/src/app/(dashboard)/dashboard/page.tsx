@@ -1,10 +1,9 @@
 "use client";
 
 import { useEffect, useState, Suspense } from "react";
-import { useSearchParams } from "next/navigation";
 import dynamic from "next/dynamic";
-import { MetricCards } from "@/features/dashboard/components/metric-cards";
-import { AIAgentsCard } from "@/features/dashboard/components/ai-agents-card";
+import { MetricCards, type DashboardMetrics } from "@/features/dashboard/components/metric-cards";
+import { AIAgentsCard, type AgentActivity } from "@/features/dashboard/components/ai-agents-card";
 import { RecentActivity } from "@/features/dashboard/components/recent-activity";
 import { WebsiteBuilderCard } from "@/features/dashboard/components/website-builder-card";
 import { RecentLeadsCard } from "@/features/dashboard/components/recent-leads-card";
@@ -47,29 +46,40 @@ const RevenueOverview = dynamic(
   }
 );
 
-function DashboardContent() {
-  const searchParams = useSearchParams();
-  const range = searchParams?.get("range") || "this_month";
+interface DashboardData {
+  metrics: DashboardMetrics;
+  growthHistory: { month: string; leadsFound: number; qualified: number; meetings: number; won: number }[];
+  sources: { name: string; count: number; percentage: number }[];
+  revenueOverview: { totalFormatted: string; outstandingFormatted: string; trend: string | null; monthly: { month: string; amount: number }[] };
+  agents: AgentActivity[];
+}
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const [data, setData] = useState<any>(null);
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const [activityData, setActivityData] = useState<any[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+interface ActivityItem {
+  id: string;
+  type: string;
+  title: string;
+  detail: string;
+  time: string;
+  href?: string | null;
+}
+
+function DashboardContent() {
+  const [data, setData] = useState<DashboardData | null>(null);
+  const [activityData, setActivityData] = useState<ActivityItem[]>([]);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    setIsLoading(true);
     Promise.all([
-      fetch(`/api/dashboard/metrics?timeframe=${encodeURIComponent(range)}`).then((r) => r.json()),
-      fetch("/api/dashboard/activity").then((r) => r.json()),
+      fetch("/api/dashboard/metrics", { cache: "no-store" }),
+      fetch("/api/dashboard/activity", { cache: "no-store" }),
     ])
-      .then(([metricsRes, activityRes]) => {
-        setData(metricsRes);
-        setActivityData(activityRes?.activities || []);
+      .then(async ([metricsRes, activityRes]) => {
+        if (!metricsRes.ok) throw new Error(`Dashboard metrics failed (${metricsRes.status})`);
+        setData(await metricsRes.json());
+        if (activityRes.ok) setActivityData((await activityRes.json()).activities ?? []);
       })
-      .catch((err) => console.error("Failed to load dashboard data:", err))
-      .finally(() => setIsLoading(false));
-  }, [range]);
+      .catch((err: Error) => setError(err.message || "Could not load the dashboard"));
+  }, []);
 
   return (
     <div className="space-y-5">
@@ -80,9 +90,14 @@ function DashboardContent() {
           <span className="sr-only">Operations Dashboard</span>
         </h1>
         <p className="text-xs text-[#68717D] dark:text-[#9AA29E] mt-0.5">
-          Here&apos;s what&apos;s happening with your autonomous agency.
+          Counted from your stored leads, clients, invoices and agent runs.
         </p>
       </div>
+      {error && (
+        <div role="alert" className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-800">
+          {error}. The numbers below are not loaded.
+        </div>
+      )}
 
       {/* 4 Top KPI Metric Cards */}
       <MetricCards metrics={data?.metrics} />
@@ -119,6 +134,7 @@ function DashboardContent() {
           {/* Revenue Overview Widget */}
           <RevenueOverview
             totalFormatted={data?.revenueOverview?.totalFormatted}
+            outstandingFormatted={data?.revenueOverview?.outstandingFormatted}
             trend={data?.revenueOverview?.trend}
             data={data?.revenueOverview?.monthly}
           />

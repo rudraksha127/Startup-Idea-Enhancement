@@ -19,25 +19,30 @@ describe("UI Components", () => {
     expect(screen.getByText("75%")).toBeDefined();
   });
 
-  it("renders MetricCards with all four dashboard indicators", () => {
+  it("renders MetricCards with all four dashboard indicators and only a real trend", () => {
     const metrics = {
       totalLeads: 1248,
-      qualifiedLeads: 342,
-      activeOutreaches: 156,
-      convertedClients: 48,
+      activePipeline: 342,
+      meetingOrLater: 156,
+      won: 12,
+      activeClients: 48,
+      leadsThisMonth: 40,
       leadsTrend: "+18%",
-      qualifiedTrend: "+12%",
-      outreachTrend: "+24%",
-      convertedTrend: "+8%",
     };
 
-    render(<MetricCards metrics={metrics} />);
-    expect(screen.getByText("Total Leads")).toBeDefined();
+    const { rerender } = render(<MetricCards metrics={metrics} />);
+    expect(screen.getByText("Total leads")).toBeDefined();
     expect(screen.getByText("1,248")).toBeDefined();
-    expect(screen.getByText("Leads Contacted")).toBeDefined();
+    expect(screen.getByText("Active pipeline")).toBeDefined();
     expect(screen.getByText("342")).toBeDefined();
-    expect(screen.getByText("Positive Responses")).toBeDefined();
-    expect(screen.getByText("Active Clients")).toBeDefined();
+    expect(screen.getByText("Meeting or later")).toBeDefined();
+    expect(screen.getByText("Active clients")).toBeDefined();
+    expect(screen.getByText("48")).toBeDefined();
+    expect(screen.getByText("+18%")).toBeDefined();
+
+    // No previous period: no trend badge is invented.
+    rerender(<MetricCards metrics={{ ...metrics, leadsTrend: null }} />);
+    expect(screen.queryByText("+18%")).toBeNull();
   });
 
   it("renders LiveInteractiveMap with projected geocoordinate pins and live tile attribution", () => {

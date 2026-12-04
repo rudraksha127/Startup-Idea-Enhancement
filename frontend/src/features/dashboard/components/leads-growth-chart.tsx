@@ -16,9 +16,9 @@ import { WHITE_TOOLTIP_STYLE } from "@/lib/chart-theme";
 interface GrowthData {
   month: string;
   leadsFound: number;
-  contacted: number;
-  replies: number;
-  clients: number;
+  qualified: number;
+  meetings: number;
+  won: number;
 }
 
 interface LeadsGrowthChartProps {
@@ -33,9 +33,9 @@ export function LeadsGrowthChart({ data }: LeadsGrowthChartProps) {
     chartData.some(
       (d) =>
         (d.leadsFound && d.leadsFound > 0) ||
-        (d.contacted && d.contacted > 0) ||
-        (d.replies && d.replies > 0) ||
-        (d.clients && d.clients > 0)
+        (d.qualified && d.qualified > 0) ||
+        (d.meetings && d.meetings > 0) ||
+        (d.won && d.won > 0)
     );
 
   return (
@@ -43,24 +43,24 @@ export function LeadsGrowthChart({ data }: LeadsGrowthChartProps) {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
         <div>
           <h3 className="text-sm font-bold text-[#171918] dark:text-white">
-            Leads &amp; Clients Growth
-            <span className="sr-only">Leads Growth</span>
+            Pipeline by month
+            <span className="sr-only">Leads Growth, last 6 months</span>
           </h3>
         </div>
 
         {/* Legend */}
         <div className="flex flex-wrap items-center gap-3 text-[11px] text-[#68717D] dark:text-[#9AA29E]">
           <span className="flex items-center gap-1.5">
-            <span className="w-2 h-2 rounded-full bg-[#3568E8]" /> Leads Found
+            <span className="w-2 h-2 rounded-full bg-[#3568E8]" /> Leads added
           </span>
           <span className="flex items-center gap-1.5">
-            <span className="w-2 h-2 rounded-full bg-[#38BDF8]" /> Leads Contacted
+            <span className="w-2 h-2 rounded-full bg-[#38BDF8]" /> Moved to Qualified
           </span>
           <span className="flex items-center gap-1.5">
-            <span className="w-2 h-2 rounded-full bg-[#10B981]" /> Positive Replies
+            <span className="w-2 h-2 rounded-full bg-[#10B981]" /> Moved to Meeting
           </span>
           <span className="flex items-center gap-1.5">
-            <span className="w-2 h-2 rounded-full bg-[#F59E0B]" /> Clients
+            <span className="w-2 h-2 rounded-full bg-[#F59E0B]" /> Won
           </span>
         </div>
       </div>
@@ -71,10 +71,10 @@ export function LeadsGrowthChart({ data }: LeadsGrowthChartProps) {
             <TrendingUp size={18} />
           </div>
           <p className="text-xs font-semibold text-[#171918] dark:text-white">
-            No historical growth data yet
+            No pipeline activity in the last 6 months
           </p>
           <p className="text-[11px] text-gray-400 dark:text-gray-500 max-w-xs mt-1 mb-3.5">
-            Growth curves for discovered leads, outreaches, positive replies, and active clients will reflect here as campaigns execute.
+            Leads you add and the stages they reach are counted here by month.
           </p>
           <Link
             href="/map-explorer"
@@ -97,18 +97,18 @@ export function LeadsGrowthChart({ data }: LeadsGrowthChartProps) {
                 labelStyle={WHITE_TOOLTIP_STYLE.labelStyle}
                 formatter={(val: number, name: string) => {
                   const labelMap: Record<string, string> = {
-                    leadsFound: "Leads Found",
-                    contacted: "Contacted",
-                    replies: "Replies",
-                    clients: "Clients",
+                    leadsFound: "Leads added",
+                    qualified: "Moved to Qualified",
+                    meetings: "Moved to Meeting",
+                    won: "Won",
                   };
                   return [val.toLocaleString(), labelMap[name] || name];
                 }}
               />
               <Line type="monotone" dataKey="leadsFound" stroke="#3568E8" strokeWidth={2.5} dot={{ r: 3 }} />
-              <Line type="monotone" dataKey="contacted" stroke="#38BDF8" strokeWidth={2} dot={{ r: 3 }} />
-              <Line type="monotone" dataKey="replies" stroke="#10B981" strokeWidth={2} dot={{ r: 3 }} />
-              <Line type="monotone" dataKey="clients" stroke="#F59E0B" strokeWidth={2} dot={{ r: 3 }} />
+              <Line type="monotone" dataKey="qualified" stroke="#38BDF8" strokeWidth={2} dot={{ r: 3 }} />
+              <Line type="monotone" dataKey="meetings" stroke="#10B981" strokeWidth={2} dot={{ r: 3 }} />
+              <Line type="monotone" dataKey="won" stroke="#F59E0B" strokeWidth={2} dot={{ r: 3 }} />
             </LineChart>
           </ResponsiveContainer>
         </div>

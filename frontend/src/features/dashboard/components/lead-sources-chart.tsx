@@ -13,11 +13,13 @@ interface SourceItem {
 }
 
 interface LeadSourcesChartProps {
-  sources?: SourceItem[];
+  sources?: Omit<SourceItem, "color">[];
 }
 
+const PALETTE = ["#3568E8", "#10B981", "#F59E0B", "#8B5CF6", "#EC4899", "#14B8A6", "#94A3B8"];
+
 export function LeadSourcesChart({ sources }: LeadSourcesChartProps) {
-  const chartData: SourceItem[] = sources && Array.isArray(sources) ? sources : [];
+  const chartData: SourceItem[] = (Array.isArray(sources) ? sources : []).map((s, i) => ({ ...s, color: PALETTE[i % PALETTE.length] }));
   const [activeItem, setActiveItem] = useState<SourceItem | null>(null);
 
   const totalLeads = chartData.reduce((acc, curr) => acc + (curr.count || 0), 0);
@@ -41,7 +43,7 @@ export function LeadSourcesChart({ sources }: LeadSourcesChartProps) {
             No attributed lead sources yet
           </p>
           <p className="text-[11px] text-gray-400 dark:text-gray-500 max-w-xs mt-1 mb-3">
-            Attribution percentages will populate once leads are discovered via Google Maps, n8n, or manual entry.
+            Each lead records where it came from: manual entry, CSV import, Google Places or n8n.
           </p>
           <Link
             href="/leads"
