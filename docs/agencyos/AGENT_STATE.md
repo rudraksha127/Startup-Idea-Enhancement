@@ -43,7 +43,6 @@ The plan is in [IMPLEMENTATION_ROADMAP.md](IMPLEMENTATION_ROADMAP.md).
 Still to do in Increment 3:
 - Campaigns: the table and `/campaigns` API still carry stored counters; the UI no longer uses them. Decide whether campaigns become a grouping of outreach messages or are dropped.
 - Notifications (`/api/notifications`) are an empty in-memory list shared by the Next process; replace with a real per-organization feed or remove the bell.
-- The marketing landing page shows invented figures ("2,847 businesses found", "98% positive response rate", partner logos). Replace with true statements before anyone outside sees it.
 - Frontend leftovers not used by any page: `lib/audit/website-audit-engine.ts` (has PageSpeed Insights support the Express engine lacks: port it, then delete), `lib/ai/llm-gateway.ts` (move to Express in Increment 8), `components/maps/LiveInteractiveMap.tsx` (no longer used by Map Explorer). Their tests still run.
 - Playwright specs still use the removed demo account (Increment 9).
 
@@ -53,7 +52,7 @@ Still to do in Increment 3:
 - **Where Express is hosted** (today: Catalyst AppSail via `catalyst.json`). Nothing is deployed without approval.
 
 ## Next concrete action
-Close Increment 3 (campaigns decision, notifications, landing-page figures) and start Increment 4 (discover → audit → qualify → convert slice, with a Places key).
+Close Increment 3 (campaigns decision, notifications) and start Increment 4 (discover → audit → qualify → convert slice, with a Places key).
 
 Local run without Supabase: set `DATABASE_URL=pglite:./.data/agencyos` in `backend/.env` (the migrations are applied automatically).
 

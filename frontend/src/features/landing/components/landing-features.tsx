@@ -4,32 +4,32 @@ const FEATURES = [
   {
     icon: Search,
     title: "Find Businesses",
-    description: "Discover real opportunities with autonomous AI research and local density signals.",
+    description: "Search Google Maps by business type and city. See ratings, websites and who has none, then add the promising ones as leads.",
   },
   {
     icon: Send,
-    title: "Personalized Outreach",
-    description: "Send relevant, human-like messages at scale tailored to specific performance gaps.",
+    title: "Outreach You Approve",
+    description: "Draft emails and WhatsApp messages from a lead's details. Nothing goes out until it is approved, and you send it yourself.",
   },
   {
     icon: MessageSquare,
-    title: "Manage Conversations",
-    description: "Handle replies, follow-ups, and calendar booking seamlessly without friction.",
+    title: "Track Replies",
+    description: "Log replies against each message. Opt-out wording puts the contact on your do-not-contact list automatically.",
   },
   {
     icon: Briefcase,
     title: "Convert to Clients",
-    description: "Track pipeline stages and close deals backed by undeniable website audit evidence.",
+    description: "Move leads through eight stages to Won, then turn them into a client and a project in one step, without duplicates.",
   },
   {
     icon: FileCode,
-    title: "Dev-Ready Handoffs",
-    description: "Get complete project briefs with UI specifications, wireframes, and asset checklists.",
+    title: "Projects and Packages",
+    description: "Define your service packages and prices once, and start projects from them for each client.",
   },
   {
     icon: BarChart3,
-    title: "Grow with Analytics",
-    description: "Track outreach response rates, deal velocity, and recurring revenue milestones.",
+    title: "Know Your Numbers",
+    description: "Win rate, reply rate, revenue paid and outstanding, computed from your own records. Empty until you have data.",
   },
 ];
 
@@ -39,13 +39,13 @@ export function LandingFeatures() {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="text-center max-w-2xl mx-auto mb-14">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#EAE8E1] dark:bg-[#1a2420] border border-transparent dark:border-[#232f2a] text-xs font-bold text-[#171918] dark:text-[#e2e8f0] mb-3">
-            Build • Automate • Grow
+            What it does
           </div>
           <h2 className="font-serif text-3xl sm:text-4xl font-bold text-[#171918] dark:text-white">
-            Discover real opportunities with AI research
+            From first search to paid invoice
           </h2>
           <p className="text-sm sm:text-base text-[#68717D] dark:text-[#94a3b8] mt-3">
-            Everything you need to automate client acquisition and deliver world-class digital products.
+            Everything a freelancer needs to find local clients and run the work, without a CRM, a spreadsheet and three other tools.
           </p>
         </div>
 

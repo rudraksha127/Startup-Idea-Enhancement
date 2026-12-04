@@ -42,11 +42,11 @@ export function LandingDemoModal({ isOpen, onClose }: LandingDemoModalProps) {
           <div>
             <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#e9ece5] dark:bg-[#1a2420] text-[11px] font-bold text-[#0d251f] dark:text-emerald-400 mb-2">
               <Bot size={13} />
-              AI AGENCY ENGINE
+              HOW IT WORKS
             </div>
-            <h3 className="font-serif text-2xl font-bold">Meet your AI agency team</h3>
+            <h3 className="font-serif text-2xl font-bold">Four steps, you in charge</h3>
             <p className="text-xs text-[#555956] dark:text-[#94a3b8] mt-1">
-              One connected workflow takes you from business discovery to a development-ready handoff.
+              AgencyOS keeps the records and does the checks. It never contacts anyone for you.
             </p>
           </div>
           <button
@@ -61,29 +61,29 @@ export function LandingDemoModal({ isOpen, onClose }: LandingDemoModalProps) {
         <div className="my-5 p-4 rounded-xl bg-white dark:bg-[#111715] border border-[#161f1b]/10 dark:border-[#22302b] space-y-3 font-mono text-xs text-[#2b3530] dark:text-gray-300">
           <div className="flex items-center gap-2">
             <span className="w-2 h-2 rounded-full bg-[#0da66c]" />
-            <b className="text-[#101413] dark:text-white">● Lead Finder Agent</b>
-            <span className="text-gray-500 dark:text-gray-400 ml-auto font-sans text-[11px]">Scans local opportunities</span>
+            <b className="text-[#101413] dark:text-white">1. Find</b>
+            <span className="text-gray-500 dark:text-gray-400 ml-auto font-sans text-[11px]">Google Maps search by type and city</span>
           </div>
           <div className="flex items-center gap-2">
             <span className="w-2 h-2 rounded-full bg-[#2563eb]" />
-            <b className="text-[#101413] dark:text-white">● Research &amp; Audit Agent</b>
-            <span className="text-gray-500 dark:text-gray-400 ml-auto font-sans text-[11px]">Detects mobile &amp; SEO gaps</span>
+            <b className="text-[#101413] dark:text-white">2. Audit</b>
+            <span className="text-gray-500 dark:text-gray-400 ml-auto font-sans text-[11px]">Checks a lead&rsquo;s live website</span>
           </div>
           <div className="flex items-center gap-2">
             <span className="w-2 h-2 rounded-full bg-[#e1306c]" />
-            <b className="text-[#101413] dark:text-white">● Outreach Agent</b>
-            <span className="text-gray-500 dark:text-gray-400 ml-auto font-sans text-[11px]">Personalizes pitch emails</span>
+            <b className="text-[#101413] dark:text-white">3. Reach out</b>
+            <span className="text-gray-500 dark:text-gray-400 ml-auto font-sans text-[11px]">Draft, approve, send it yourself</span>
           </div>
           <div className="flex items-center gap-2">
             <span className="w-2 h-2 rounded-full bg-[#f59e0b]" />
-            <b className="text-[#101413] dark:text-white">● Handoff Brief Agent</b>
-            <span className="text-gray-500 dark:text-gray-400 ml-auto font-sans text-[11px]">Generates dev specifications</span>
+            <b className="text-[#101413] dark:text-white">4. Deliver</b>
+            <span className="text-gray-500 dark:text-gray-400 ml-auto font-sans text-[11px]">Client, project and invoice</span>
           </div>
         </div>
 
         <div className="flex items-center justify-between pt-2">
           <span className="text-[11px] text-gray-500 dark:text-gray-400 flex items-center gap-1">
-            <CheckCircle size={12} className="text-[#0da66c]" /> Live simulated environment ready
+            <CheckCircle size={12} className="text-[#0da66c]" /> Your workspace uses only your own data
           </span>
           <button
             onClick={handleEnterWorkspace}
