@@ -20,6 +20,7 @@ import { billingModule } from "./billing/index.js";
 import { integrationsModule } from "./integrations/index.js";
 import { n8nModule } from "./n8n/index.js";
 import { teamsModule } from "./teams/index.js";
+import { notificationsModule } from "./notifications/index.js";
 
 /**
  * Central Module Registry
@@ -50,6 +51,7 @@ export const activeModules: AppModule[] = [
   integrationsModule,
   n8nModule,
   teamsModule,
+  notificationsModule,
 ];
 
 /**

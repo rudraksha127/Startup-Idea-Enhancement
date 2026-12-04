@@ -32,7 +32,8 @@ export interface ProxyOptions {
   timeoutMs?: number;
 }
 
-const FORWARDED_HEADERS = ["authorization", "content-type", "stripe-signature", "x-n8n-signature", "x-n8n-secret"];
+// x-forwarded-for carries the browser's address so the API rate-limits per visitor, not per proxy.
+const FORWARDED_HEADERS = ["authorization", "content-type", "stripe-signature", "x-n8n-signature", "x-n8n-secret", "x-forwarded-for"];
 
 export async function proxyToExpress(req: NextRequest, options: ProxyOptions): Promise<NextResponse> {
   let base: string;

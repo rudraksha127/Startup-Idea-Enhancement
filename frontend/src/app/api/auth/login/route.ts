@@ -11,6 +11,7 @@ export async function POST(req: NextRequest) {
   return forwardCredentials(
     "/auth/login",
     { email: result.data.email.toLowerCase(), password: result.data.password },
-    200
+    200,
+    req.headers.get("x-forwarded-for")
   );
 }

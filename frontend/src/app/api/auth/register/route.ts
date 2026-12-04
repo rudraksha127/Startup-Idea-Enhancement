@@ -17,6 +17,7 @@ export async function POST(req: NextRequest) {
       password,
       organizationName: organizationName || `${name}'s Agency`,
     },
-    201
+    201,
+    req.headers.get("x-forwarded-for")
   );
 }

@@ -187,6 +187,13 @@ The following 15 Route Handlers are implemented and verified in `src/app/api/`:
 - `POST /leads/:leadId/contacts/find` (rate-limited) → `{ contacts[], checkedAt, added, skippedOptedOut, pagesChecked[], reachable, filled { email?, phone? } }`. Reads the lead's website home page and at most one same-site contact page (SSRF-guarded, ≤3 redirects, private targets refused). Contacts on the suppression list are not stored. Empty lead email/phone are filled unless the value belongs to another lead. 400 `NO_WEBSITE` when the lead has no website.
 - Daily discovery runs the same check for each new lead whose website answered; `discovery_runs.withContacts` counts new leads with at least one stored contact, and the daily summary reports it. For Google-found leads the website is used in memory only, so `sourceUrl` holds only the page path.
 
+### 3.11 Notifications (Express `/api/v1/notifications`, proxied by Next `/api/notifications`) — 4 Dec 2026
+- `GET /notifications` (signed in) → `{ notifications[{ id, title, detail, time, category, unread, href }], unreadCount }`. Computed on each call from the organization's own rows: messages in `Pending_Approval`, leads added by daily discovery today (IST), invoices `Overdue` or `Pending` past `due_date`, discovery runs `failed` today. Nothing is stored; an item disappears when the work is done. The old in-memory `POST` (mark read) is removed.
+
+### Rate limits and client addresses — 4 Dec 2026
+- Express sets `trust proxy` from `TRUST_PROXY` (default `loopback, linklocal, uniquelocal`); the Next proxy and the auth forwarder pass the browser's `X-Forwarded-For`, so limits apply per visitor, not to the Next server as a whole.
+- General: 300 requests/minute per signed-in user (per IP when anonymous). Sign-in and invite links: 10 **failed** attempts per 15 minutes per IP. Registration: 20 per hour per IP. Agent runs and contact finding: 20/minute per IP.
+
 ### 3.6 Outreach (Express `/api/v1/outreach`, proxied by Next `/api/outreach/*`) — 4 Dec 2026
 AgencyOS never sends. Every forward step re-checks the opt-out list (409 `SUPPRESSED`).
 - `GET /outreach/messages?status=&leadId=` → `{ messages[], counts{status: n} }`. Each message: `id, leadId, businessName, channel (Email|WhatsApp), recipient, subject, body, status, approvedBy, approvedAt, rejectedReason, sentAt, createdAt, updatedAt, suppressed`.

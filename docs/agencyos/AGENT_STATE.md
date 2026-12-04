@@ -39,9 +39,17 @@ The plan is in [IMPLEMENTATION_ROADMAP.md](IMPLEMENTATION_ROADMAP.md).
 | 4a — daily discovery + qualification | DONE (local; live Google/Telegram BLOCKED on keys) | Migration `20261205000001_discovery.sql`; `backend/src/modules/discovery/*`; `/discovery` page; `tests/unit/discovery.test.ts` (17 tests) |
 | 4b — contact enrichment | DONE (tests + one live website check in the browser); inside a real discovery run UNVERIFIED (Overpass busy) | Migration `20261206000001_lead_contacts.sql`; `backend/src/modules/contacts/*`; lead page "Contacts" tab; `tests/unit/lead-contacts.test.ts` (10 tests) |
 | 4a.1 — OpenStreetMap source | DONE (local, stubbed Overpass); live run UNVERIFIED: both public Overpass servers were at capacity during the check (runs recorded as skipped, retried every 10 min) | Migration `20261205000002_discovery_osm.sql`; `backend/src/integrations/overpass.ts`; `tests/unit/discovery-osm.test.ts` (11 tests); `tests/setup/no-local-env.ts` |
-| 4b–4g — contacts, playbook, sending, replies, handoff, funnel dashboard | PENDING | Plan: re-plan of 4 Dec 2026 (below) |
+| E2E sweep — every page and button checked | DONE (local Express + PGlite + Next dev) | Rate limits per visitor/user (were shared by everyone behind the Next proxy); real notifications feed; lead Outreach tab; website builder without invented data; fake date-range picker removed; Playwright `tests/e2e/business-flow.e2e.ts` (5 flows) |
+| 4c–4g — playbook, sending, replies, handoff, funnel dashboard | PENDING | Plan: re-plan of 4 Dec 2026 (below) |
 
 ## Last verified test run
+4 Dec 2026, end-to-end sweep:
+- `npx vitest run` → **40 files, 299/299 passed**, twice in a row (new: `tests/security/rate-limit-client-ip.test.ts` 4 tests, `tests/unit/notifications.test.ts` 2 tests). One earlier full run had 11 timeouts while the machine was also running the browser suite; the following three full runs were clean.
+- `npx eslint frontend/src`, `npm run typecheck:all`, `npm run build:api`, `npm run build:frontend` → all exit 0
+- Playwright, `BASE_URL=http://localhost:3000 npx playwright test -c tests/playwright.config.ts` against the local Next dev server + Express + PGlite → **5/5 passed**: sign up / sign out / wrong password refused / sign in; all 15 app pages open with no console errors; lead → duplicate refused → note → stages → convert (₹25,000) → client → project → invoice → paid → dashboard ₹25,000 → analytics; outreach draft → submit (bell shows it) → approve → "I sent it" (bell empty) → lead's Outreach tab shows Sent → opt-out blocks a new draft → removed; package, team invite link, workspace rename, discovery search add/pause/delete, scoring agent run, website builder from a lead + HTML download.
+- The Playwright mode that starts its own servers (no `BASE_URL`) is UNVERIFIED: a second `next dev` cannot run while the preview server holds the same folder.
+- `npm audit --omit=dev`: 1 high (zod 3.25.76, GHSA-mrhx-c7xc-m3w5, fixed in zod 4 — a major upgrade, not done).
+
 4 Dec 2026, Inc 4b (contact enrichment):
 - `npx vitest run` → **38 files, 293/293 passed** (10 new: link/text extraction, noise and no-reply addresses ignored, same-site contact page only, provenance stored, opt-outs never stored, empty lead fields filled with dedupe respected, no website → 400, unreachable → nothing stored, private redirect refused, tenant isolation, Google leads record the page path only, discovery stores OSM + website contacts and counts `withContacts`)
 - `npx eslint frontend/src`, `npm run typecheck:all`, `npm run build:api` → exit 0; `npm run build:frontend` → exit 0 (before the final no-reply filter change, which touched backend only)
@@ -66,9 +74,8 @@ Earlier:
 - Browser (local Express + PGlite, test account): Map Explorer shows "Business search is off: no Google Places API key" and the API returns 503 `PLACES_NOT_CONFIGURED` (no sample results); lead scoring agent ran and stored its run (no website +50, rating +25, review count listed as unknown); Audits page lists leads with websites, and an unreachable site stored nothing; header search found the lead.
 
 Still to do in Increment 3:
-- Notifications (`/api/notifications`) are an empty in-memory list shared by the Next process; replace with a real per-organization feed or remove the bell.
 - Frontend leftovers not used by any page: `lib/audit/website-audit-engine.ts` (has PageSpeed Insights support the Express engine lacks: port it, then delete), `lib/ai/llm-gateway.ts` (move to Express in Increment 8), `components/maps/LiveInteractiveMap.tsx` (no longer used by Map Explorer). Their tests still run.
-- Playwright specs still use the removed demo account (Increment 9).
+- `tests/e2e/agencyos.spec.ts` still targets the removed demo account; it is excluded by `testMatch` and can be deleted (founder to confirm). `frontend/src/lib/providers/index.ts` (mock providers) is imported nowhere.
 
 ## Blocked (needs the founder)
 - **Supabase project and connection string** in the local `.env`. This is needed to verify against real Supabase. Until then, persistence is verified on PGlite only.

@@ -10,6 +10,11 @@ import { auditLog } from "./middleware/audit-log.js";
 
 export const app = express();
 
+// The Next app proxies every browser request, so without this every user shares the proxy's IP
+// and one rate-limit budget. Trust X-Forwarded-For only from the proxies named here (default: the
+// same machine or private network). Set TRUST_PROXY when the proxy runs elsewhere.
+app.set("trust proxy", process.env.TRUST_PROXY?.trim() || "loopback, linklocal, uniquelocal");
+
 // Security Headers (Helmet) — applied first
 app.use(securityHeaders);
 

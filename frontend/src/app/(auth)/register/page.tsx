@@ -70,7 +70,7 @@ export default function RegisterPage() {
 
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
-              <label className="block text-xs font-semibold text-[#101413] dark:text-gray-200 mb-1">
+              <label htmlFor="reg-name" className="block text-xs font-semibold text-[#101413] dark:text-gray-200 mb-1">
                 Your full name
               </label>
               <div className="relative">
@@ -78,6 +78,7 @@ export default function RegisterPage() {
                   <User size={15} />
                 </span>
                 <input
+                  id="reg-name"
                   type="text"
                   required
                   value={name}
@@ -89,7 +90,7 @@ export default function RegisterPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-[#101413] dark:text-gray-200 mb-1">
+              <label htmlFor="reg-org" className="block text-xs font-semibold text-[#101413] dark:text-gray-200 mb-1">
                 Agency / Workspace name
               </label>
               <div className="relative">
@@ -97,6 +98,7 @@ export default function RegisterPage() {
                   <Building size={15} />
                 </span>
                 <input
+                  id="reg-org"
                   type="text"
                   required
                   value={organizationName}
@@ -108,7 +110,7 @@ export default function RegisterPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-[#101413] dark:text-gray-200 mb-1">
+              <label htmlFor="reg-email" className="block text-xs font-semibold text-[#101413] dark:text-gray-200 mb-1">
                 Work email address
               </label>
               <div className="relative">
@@ -116,6 +118,7 @@ export default function RegisterPage() {
                   <Mail size={15} />
                 </span>
                 <input
+                  id="reg-email"
                   type="email"
                   required
                   value={email}
@@ -127,7 +130,7 @@ export default function RegisterPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-[#101413] dark:text-gray-200 mb-1">
+              <label htmlFor="reg-password" className="block text-xs font-semibold text-[#101413] dark:text-gray-200 mb-1">
                 Password
               </label>
               <div className="relative">
@@ -135,13 +138,14 @@ export default function RegisterPage() {
                   <Lock size={15} />
                 </span>
                 <input
+                  id="reg-password"
                   type="password"
                   required
-                  minLength={6}
+                  minLength={8}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   className="w-full pl-9 pr-3 py-2 text-sm rounded-lg border border-gray-300 dark:border-[#2b3833] bg-white dark:bg-[#111715] text-[#101413] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#0d251f] dark:focus:ring-emerald-500 focus:border-transparent"
-                  placeholder="At least 6 characters"
+                  placeholder="At least 8 characters"
                 />
               </div>
             </div>

@@ -12,7 +12,9 @@ const SESSION_MAX_AGE_SECONDS = 7 * 24 * 60 * 60;
 export async function forwardCredentials(
   path: "/auth/login" | "/auth/register",
   body: Record<string, unknown>,
-  successStatus: number
+  successStatus: number,
+  /** The browser's X-Forwarded-For, so the API's sign-in limit applies per visitor, not per proxy. */
+  forwardedFor?: string | null
 ): Promise<NextResponse> {
   let base: string;
   try {
@@ -25,7 +27,7 @@ export async function forwardCredentials(
   try {
     upstream = await fetch(`${base}${path}`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...(forwardedFor ? { "x-forwarded-for": forwardedFor } : {}) },
       body: JSON.stringify(body),
       cache: "no-store",
     });

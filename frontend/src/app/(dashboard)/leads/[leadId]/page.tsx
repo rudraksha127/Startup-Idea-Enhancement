@@ -7,6 +7,7 @@ import { OverviewTab } from "@/features/lead-intelligence/components/overview-ta
 import { AuditTab } from "@/features/lead-intelligence/components/audit-tab";
 import { NotesTab } from "@/features/lead-intelligence/components/notes-tab";
 import { ContactsTab } from "@/features/lead-intelligence/components/contacts-tab";
+import { OutreachTab } from "@/features/lead-intelligence/components/outreach-tab";
 import { LeadStageSelect } from "@/features/leads/components/lead-stage";
 import { ConvertLeadDialog } from "@/features/leads/components/convert-lead-dialog";
 import { apiError, type Lead, type LeadNote, type LeadStage } from "@/features/leads/lead-model";
@@ -223,15 +224,7 @@ export default function LeadDetailPage({ params }: LeadDetailPageProps) {
         {activeTab === "Contacts" && <ContactsTab lead={lead} onChanged={load} />}
         {activeTab === "Website audit" && <AuditTab lead={lead} running={auditRunning} lastRun={lastAuditRun} onRun={runAudit} />}
         {activeTab === "Notes" && <NotesTab lead={lead} notes={notes} onNoteAdded={load} />}
-        {activeTab === "Outreach" && (
-          <div className="p-8 bg-white rounded-xl border border-gray-200 text-center text-xs space-y-2">
-            <p className="font-bold text-sm">Outreach is not available yet</p>
-            <p className="text-gray-500 max-w-md mx-auto">
-              Messages will be drafted here and sent only after you approve them, with opt-outs honoured.
-              Until then, log calls and messages as notes.
-            </p>
-          </div>
-        )}
+        {activeTab === "Outreach" && <OutreachTab lead={lead} />}
       </div>
 
       <ConvertLeadDialog

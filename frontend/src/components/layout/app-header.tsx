@@ -1,14 +1,12 @@
 "use client";
 
 import { useState, useEffect, useRef, useCallback } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useRouter } from "next/navigation";
 import Link from "next/link";
 import {
   Menu,
   Search,
-  Calendar,
   Bell,
-  ChevronDown,
   Settings,
   CreditCard,
   Users,
@@ -27,7 +25,6 @@ import { useCurrentUser, initials } from "@/lib/hooks/use-current-user";
 interface AppHeaderProps {
   onToggleMobileNav: () => void;
   onOpenAddLead?: () => void;
-  onDateRangeChange?: (range: string) => void;
 }
 
 interface SearchResultItem {
@@ -48,42 +45,9 @@ interface NotificationItem {
   href: string;
 }
 
-// Compute dynamic current date label for Asia/Kolkata
-function getCurrentMonthLabel(): string {
-  const now = new Date();
-  const start = new Intl.DateTimeFormat("en-IN", {
-    month: "short",
-    day: "numeric",
-    timeZone: "Asia/Kolkata",
-  }).format(new Date(now.getFullYear(), now.getMonth(), 1));
-
-  const end = new Intl.DateTimeFormat("en-IN", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-    timeZone: "Asia/Kolkata",
-  }).format(new Date(now.getFullYear(), now.getMonth() + 1, 0));
-
-  return `${start} — ${end}`;
-}
-
-const DATE_OPTIONS = [
-  "This month",
-  "Today",
-  "Yesterday",
-  "Last 7 days",
-  "Last 30 days",
-  "This week",
-  "Last week",
-  "Last month",
-  "This quarter",
-  "This year",
-];
-
-export function AppHeader({ onToggleMobileNav, onDateRangeChange }: AppHeaderProps) {
+export function AppHeader({ onToggleMobileNav }: AppHeaderProps) {
   const user = useCurrentUser();
   const router = useRouter();
-  const searchParams = useSearchParams();
 
   // Search State
   const [searchQuery, setSearchQuery] = useState("");
@@ -92,9 +56,6 @@ export function AppHeader({ onToggleMobileNav, onDateRangeChange }: AppHeaderPro
   const [searchOpen, setSearchOpen] = useState(false);
   const [selectedIndex, setSelectedIndex] = useState(-1);
 
-  // Date Range State
-  const [dateRange, setDateRange] = useState(() => getCurrentMonthLabel());
-  const [dateMenuOpen, setDateMenuOpen] = useState(false);
 
   // Notification State
   const [notifyOpen, setNotifyOpen] = useState(false);
@@ -123,9 +84,15 @@ export function AppHeader({ onToggleMobileNav, onDateRangeChange }: AppHeaderPro
     }
   }, []);
 
+  // Refresh on mount, when the bell is opened, and every few minutes.
   useEffect(() => {
     fetchNotifications();
+    const t = setInterval(fetchNotifications, 3 * 60_000);
+    return () => clearInterval(t);
   }, [fetchNotifications]);
+  useEffect(() => {
+    if (notifyOpen) fetchNotifications();
+  }, [notifyOpen, fetchNotifications]);
 
   // Debounced Global Search
   useEffect(() => {
@@ -171,7 +138,6 @@ export function AppHeader({ onToggleMobileNav, onDateRangeChange }: AppHeaderPro
 
       // Escape to close menus
       if (e.key === "Escape") {
-        setDateMenuOpen(false);
         setNotifyOpen(false);
         setProfileMenuOpen(false);
         setSearchOpen(false);
@@ -222,30 +188,6 @@ export function AppHeader({ onToggleMobileNav, onDateRangeChange }: AppHeaderPro
     if (searchQuery.trim()) {
       setSearchOpen(false);
       router.push(`/leads?search=${encodeURIComponent(searchQuery.trim())}`);
-    }
-  };
-
-  const handleSelectDateRange = (option: string) => {
-    setDateRange(option);
-    setDateMenuOpen(false);
-    onDateRangeChange?.(option);
-    // Update URL param if on dashboard
-    const params = new URLSearchParams(searchParams?.toString() || "");
-    params.set("range", option.toLowerCase().replace(/\s+/g, "_"));
-    router.replace(`/dashboard?${params.toString()}`);
-  };
-
-  const handleMarkAllRead = async () => {
-    try {
-      await fetch("/api/notifications", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "mark-all-read" }),
-      });
-      setUnreadNotifications(0);
-      setNotifications((prev) => prev.map((n) => ({ ...n, unread: false })));
-    } catch {
-      setUnreadNotifications(0);
     }
   };
 
@@ -379,38 +321,6 @@ export function AppHeader({ onToggleMobileNav, onDateRangeChange }: AppHeaderPro
 
       {/* Right actions */}
       <div className="flex items-center gap-2 sm:gap-3">
-        {/* Dynamic Date range picker */}
-        <div className="relative hidden md:block">
-          <button
-            onClick={() => setDateMenuOpen(!dateMenuOpen)}
-            className="h-9 px-3 inline-flex items-center gap-2 rounded-lg border border-[#E2E8F0] dark:border-[#2B3532] bg-white dark:bg-[#151D1A] text-xs font-medium text-[#0F172A] dark:text-[#F3F4F6] hover:bg-gray-50 dark:hover:bg-[#1D2523] shadow-2xs transition-colors"
-            aria-expanded={dateMenuOpen}
-            aria-label="Filter dashboard by date range"
-          >
-            <Calendar size={13} className="text-gray-500 dark:text-gray-400" />
-            <span className="truncate max-w-[180px]">{dateRange}</span>
-            <ChevronDown size={12} className={`text-gray-400 transition-transform ${dateMenuOpen ? "rotate-180" : ""}`} />
-          </button>
-
-          {dateMenuOpen && (
-            <div className="absolute right-0 mt-1 w-48 rounded-xl bg-white dark:bg-[#151D1A] border border-[#E2E8F0] dark:border-[#2B3532] shadow-xl py-1 text-xs z-30">
-              {DATE_OPTIONS.map((opt) => (
-                <button
-                  key={opt}
-                  onClick={() => handleSelectDateRange(opt)}
-                  className={`w-full px-3 py-1.5 text-left transition-colors ${
-                    dateRange === opt
-                      ? "bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 font-bold"
-                      : "text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-[#1D2523]"
-                  }`}
-                >
-                  {opt}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-
         {/* Theme Dropdown Toggle */}
         <ThemeToggle variant="dropdown" />
 
@@ -431,14 +341,7 @@ export function AppHeader({ onToggleMobileNav, onDateRangeChange }: AppHeaderPro
             <div className="absolute right-0 mt-2 w-80 rounded-xl bg-white dark:bg-[#151D1A] border border-[#E2E8F0] dark:border-[#2B3532] shadow-2xl p-3 text-xs z-30 space-y-2">
               <div className="flex items-center justify-between pb-2 border-b border-gray-100 dark:border-[#232B29]">
                 <span className="font-bold text-[#171918] dark:text-white">Notifications</span>
-                {unreadNotifications > 0 && (
-                  <button
-                    onClick={handleMarkAllRead}
-                    className="text-[10px] text-[#3568E8] dark:text-emerald-400 hover:underline font-semibold"
-                  >
-                    Mark all read
-                  </button>
-                )}
+                <span className="text-[10px] text-gray-400">Needs your attention</span>
               </div>
 
               {notifications.length === 0 ? (
@@ -447,10 +350,10 @@ export function AppHeader({ onToggleMobileNav, onDateRangeChange }: AppHeaderPro
                     <CheckCircle2 size={16} />
                   </div>
                   <p className="font-semibold text-xs text-gray-700 dark:text-gray-300">
-                    No unread notifications
+                    Nothing needs your attention
                   </p>
                   <p className="text-[11px] text-gray-400 dark:text-gray-500 mt-0.5">
-                    Operational updates for leads, client replies, and tasks will notify you here.
+                    Messages to approve, new leads, overdue invoices and failed discovery runs show up here.
                   </p>
                 </div>
               ) : (
@@ -467,8 +370,8 @@ export function AppHeader({ onToggleMobileNav, onDateRangeChange }: AppHeaderPro
                       <span className={`w-2 h-2 rounded-full mt-1 shrink-0 ${n.unread ? "bg-emerald-500" : "bg-gray-400"}`} />
                       <div className="flex-1 min-w-0">
                         <p className="font-bold text-gray-900 dark:text-white truncate">{n.title}</p>
-                        <p className="text-gray-500 dark:text-gray-400 truncate">{n.detail}</p>
-                        <span className="text-[10px] text-gray-400 mt-1 block">{n.time}</span>
+                        <p className="text-gray-500 dark:text-gray-400">{n.detail}</p>
+                        <span className="text-[10px] text-gray-400 mt-1 block">{new Date(n.time).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}</span>
                       </div>
                     </Link>
                   ))}
