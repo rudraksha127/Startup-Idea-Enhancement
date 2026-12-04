@@ -20,7 +20,7 @@ pie title Test Distribution
    - Next.js route handlers (`/api/leads`, `/api/auth/me`).
    - Database operations against memory or isolated test database.
 3. **End-to-End Browser Layer (`tests/e2e/`):**
-   - Full browser execution via Playwright (`tests/e2e/agencyos.spec.ts`).
+   - Full browser execution via Playwright (`tests/e2e/business-flow.e2e.ts`).
    - Validates user login, navigation across all 11 modules, and lead inspection drawer.
 
 ---

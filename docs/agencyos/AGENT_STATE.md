@@ -75,7 +75,7 @@ Earlier:
 
 Still to do in Increment 3:
 - Frontend leftovers not used by any page: `lib/audit/website-audit-engine.ts` (has PageSpeed Insights support the Express engine lacks: port it, then delete), `lib/ai/llm-gateway.ts` (move to Express in Increment 8), `components/maps/LiveInteractiveMap.tsx` (no longer used by Map Explorer). Their tests still run.
-- `tests/e2e/agencyos.spec.ts` still targets the removed demo account; it is excluded by `testMatch` and can be deleted (founder to confirm). `frontend/src/lib/providers/index.ts` (mock providers) is imported nowhere.
+- `frontend/src/lib/providers/index.ts` (mock providers) is imported nowhere.
 
 ## Blocked (needs the founder)
 - **Supabase project and connection string** in the local `.env`. This is needed to verify against real Supabase. Until then, persistence is verified on PGlite only.

@@ -18,7 +18,6 @@ const dbDir = path.join(os.tmpdir(), `agencyos-e2e-${Date.now()}`).replace(/\\/g
 
 export default defineConfig({
   testDir: "./e2e",
-  // Only the current suites; tests/e2e/agencyos.spec.ts targets the removed demo data and is not run.
   testMatch: /.*\.e2e\.ts$/,
   fullyParallel: false,
   forbidOnly: !!process.env.CI,
