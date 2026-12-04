@@ -22,6 +22,7 @@ The plan is in [IMPLEMENTATION_ROADMAP.md](IMPLEMENTATION_ROADMAP.md).
 | D-outbound | No real sends without the founder's approval. Outbound defaults to dry-run (AGENTS.md rule 5) | AGENTS.md |
 | D-outreach | AgencyOS has no send path. Draft → submit → owner/admin approves → the founder sends from their own email/WhatsApp (mailto / wa.me link) → marks it sent → logs replies. The opt-out list is checked at every forward step | Inc 3.8 |
 | D-source | No Google Maps scraping. The official Places API (New) only | AGENTS.md rule 6 |
+| D-places-storage | "Add as lead" from Map Explorer stores only Google's place ID, the name, the business type and the city. Phone, website and rating are not copied from Google; the founder checks the Google listing and types them in. No live Place Details lookups | Founder, 4 Dec 2026 (Maps Platform terms §3.2.3) |
 
 ## Increment status
 | Increment | Status | Evidence |
@@ -52,7 +53,7 @@ Still to do in Increment 3:
 - **Where Express is hosted** (today: Catalyst AppSail via `catalyst.json`). Nothing is deployed without approval.
 
 ## Next concrete action
-Founder decision pending: how Map Explorer stores Google data when adding a lead (default now: place ID, name, type, city only). Then close Increment 3 (campaigns decision, notifications, landing-page figures) and start Increment 4 (discover → audit → qualify → convert slice, with a Places key).
+Close Increment 3 (campaigns decision, notifications, landing-page figures) and start Increment 4 (discover → audit → qualify → convert slice, with a Places key).
 
 Local run without Supabase: set `DATABASE_URL=pglite:./.data/agencyos` in `backend/.env` (the migrations are applied automatically).
 
