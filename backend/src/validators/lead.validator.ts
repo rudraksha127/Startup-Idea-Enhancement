@@ -34,6 +34,12 @@ export const createLeadSchema = z.object({
   source: optionalText(100),
   sourceAttribution: optionalText(500),
   googlePlaceId: optionalText(300),
+  /** OpenStreetMap element ("node/123"); set by daily discovery. */
+  osmId: z
+    .string()
+    .trim()
+    .regex(/^(node|way|relation)\/\d{1,20}$/, "Invalid OpenStreetMap id")
+    .optional(),
   rating: z.number().min(0).max(5).nullable().optional(),
   reviewCount: z.number().int().min(0).nullable().optional(),
 });

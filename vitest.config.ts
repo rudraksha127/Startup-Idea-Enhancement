@@ -9,7 +9,8 @@ export default defineConfig({
     // under full parallel load that cold start alone can exceed vitest's 5 s default.
     testTimeout: 20_000,
     hookTimeout: 30_000,
-    setupFiles: [],
+    // Local .env keys are blanked so tests never use real provider keys (tests/setup/no-local-env.ts).
+    setupFiles: ["tests/setup/no-local-env.ts"],
     include: ["tests/**/*.test.{ts,tsx}"],
     exclude: [
       "**/node_modules/**",

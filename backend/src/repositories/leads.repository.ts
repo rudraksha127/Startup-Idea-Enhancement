@@ -5,7 +5,7 @@ import { fromRow, insertSql, newId, setClause, toColumns } from "../infrastructu
 import { LeadRecord, LeadAuditRecord, LeadNoteRecord, LeadStageEventRecord } from "../infrastructure/persistence/records.js";
 import type { Stage } from "../modules/leads/stages.js";
 
-export type DuplicateReason = "googlePlaceId" | "domain" | "phone" | "email";
+export type DuplicateReason = "googlePlaceId" | "osmId" | "domain" | "phone" | "email";
 export interface DuplicateMatch {
   lead: LeadRecord;
   reason: DuplicateReason;
@@ -13,7 +13,7 @@ export interface DuplicateMatch {
 
 const LEAD_INSERTABLE = [
   "leadId", "organizationId", "businessName", "category", "address", "city", "phone", "website", "rating",
-  "reviewCount", "opportunityScore", "stage", "source", "sourceAttribution", "googlePlaceId", "contactName", "email",
+  "reviewCount", "opportunityScore", "stage", "source", "sourceAttribution", "googlePlaceId", "osmId", "contactName", "email",
   "domain", "phoneNormalized", "lostReason",
 ] as const;
 // leadId and organizationId never change; stage and convertedClientId only change through
@@ -35,7 +35,7 @@ const likeEscape = (s: string) => s.replace(/[\\%_]/g, (c) => "\\" + c);
 export class LeadsRepository {
   static async findByOrg(
     orgId: string,
-    options: { search?: string; category?: string; stage?: string; source?: string; createdFrom?: Date; limit?: number; offset?: number } = {},
+    options: { search?: string; category?: string; stage?: string; source?: string | string[]; createdFrom?: Date; limit?: number; offset?: number } = {},
     q?: SqlExecutor
   ): Promise<{ leads: LeadRecord[]; total: number }> {
     const db = q ?? (await getDb());
@@ -49,7 +49,10 @@ export class LeadsRepository {
       params.push(options.category);
       where.push(`lower(category) = lower($${params.length})`);
     }
-    if (options.source) {
+    if (Array.isArray(options.source)) {
+      params.push(options.source);
+      where.push(`source = any($${params.length}::text[])`);
+    } else if (options.source) {
       params.push(options.source);
       where.push(`source = $${params.length}`);
     }
@@ -152,13 +155,14 @@ export class LeadsRepository {
    */
   static async findDuplicate(
     orgId: string,
-    keys: { googlePlaceId?: string; domain?: string; phoneNormalized?: string; email?: string },
+    keys: { googlePlaceId?: string; osmId?: string; domain?: string; phoneNormalized?: string; email?: string },
     excludeLeadId?: string,
     q?: SqlExecutor
   ): Promise<DuplicateMatch | null> {
     const db = q ?? (await getDb());
     const checks: Array<[DuplicateReason, string, string | undefined]> = [
       ["googlePlaceId", "google_place_id = $2", keys.googlePlaceId],
+      ["osmId", "osm_id = $2", keys.osmId],
       ["domain", "domain = $2", keys.domain],
       ["phone", "phone_normalized = $2", keys.phoneNormalized],
       ["email", "lower(email) = lower($2)", keys.email],

@@ -11,9 +11,12 @@ interface SavedSearch {
   searchId: string;
   query: string;
   city: string;
+  source: "osm" | "google";
   active: boolean;
   lastRunAt?: string;
 }
+
+const SOURCE_LABEL: Record<SavedSearch["source"], string> = { osm: "OpenStreetMap (free)", google: "Google Places (billed)" };
 
 interface Run {
   runId: string;
@@ -51,6 +54,7 @@ export default function DiscoveryPage() {
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [city, setCity] = useState("");
+  const [source, setSource] = useState<SavedSearch["source"]>("osm");
   const [busy, setBusy] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -93,7 +97,7 @@ export default function DiscoveryPage() {
 
   const addSearch = async (e: React.FormEvent) => {
     e.preventDefault();
-    const data = await call("add", "/api/discovery/searches", { method: "POST", body: JSON.stringify({ query, city }) }, `Saved: ${query} in ${city}`);
+    const data = await call("add", "/api/discovery/searches", { method: "POST", body: JSON.stringify({ query, city, source }) }, `Saved: ${query} in ${city}`);
     if (data) {
       setQuery("");
       setCity("");
@@ -122,6 +126,7 @@ export default function DiscoveryPage() {
   };
 
   const activeCount = searches?.filter((s) => s.active).length ?? 0;
+  const googleActive = searches?.some((s) => s.active && s.source === "google") ?? false;
 
   return (
     <div className="p-6 lg:p-8 max-w-6xl mx-auto space-y-5">
@@ -129,8 +134,9 @@ export default function DiscoveryPage() {
         <div className="flex-1 min-w-[16rem]">
           <h1 className="font-serif text-2xl font-bold text-[#101413]">Daily discovery</h1>
           <p className="text-xs text-gray-500 mt-1 max-w-2xl">
-            Every morning (from 7:00 India time) AgencyOS runs your saved searches on Google Places, adds the businesses that are not leads yet,
-            checks their websites and scores them. Only the place ID, name, type and city are kept from Google. Nobody is contacted.
+            Every morning (from 7:00 India time) AgencyOS runs your saved searches, adds the businesses that are not leads yet, checks their
+            websites and scores them. Nobody is contacted. OpenStreetMap is free and its listed website, phone and email are kept; from Google
+            only the place ID, name, type and city are kept.
           </p>
         </div>
         {canManage && (
@@ -140,10 +146,11 @@ export default function DiscoveryPage() {
         )}
       </header>
 
-      {!placesConfigured && (
+      {!placesConfigured && googleActive && (
         <p role="status" className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs flex gap-2">
           <AlertTriangle size={14} className="shrink-0 mt-0.5" />
-          No Google Places key is set on the API server (GOOGLE_MAPS_SERVER_KEY), so searches are skipped. They will run once the key is added.
+          No Google Places key is set on the API server (GOOGLE_MAPS_SERVER_KEY), so Google searches are skipped. OpenStreetMap searches
+          still run.
         </p>
       )}
       {error && <p role="alert" className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-800 text-xs">{error}</p>}
@@ -169,12 +176,13 @@ export default function DiscoveryPage() {
           </label>
         </div>
         <p className="text-[11px] text-gray-500">
-          Each search asks Google for up to 20 businesses (one billed request) and uses one credit. With {daily} a day that is up to {daily * 20}{" "}
-          businesses a day. Searches take turns, and each one continues to the next page of results the following day.
+          Each search adds up to 20 new businesses. OpenStreetMap searches are free; a Google search is one billed request and uses one credit.
+          With {daily} a day that is up to {daily * 20} businesses a day. Searches take turns, and each one continues where it stopped the
+          following day. OpenStreetMap searches the whole city (the last part of &quot;City or area&quot;).
         </p>
 
         {canManage && (
-          <form onSubmit={addSearch} className="grid gap-3 sm:grid-cols-[1fr_1fr_auto] items-end">
+          <form onSubmit={addSearch} className="grid gap-3 sm:grid-cols-[1fr_1fr_12rem_auto] items-end">
             <div>
               <label htmlFor="d-query" className={labelClass}>
                 Type of business
@@ -186,6 +194,15 @@ export default function DiscoveryPage() {
                 City or area
               </label>
               <input id="d-city" className={inputClass} placeholder="e.g. Vijay Nagar, Indore" value={city} onChange={(e) => setCity(e.target.value)} required minLength={2} maxLength={120} />
+            </div>
+            <div>
+              <label htmlFor="d-source" className={labelClass}>
+                Source
+              </label>
+              <select id="d-source" className={inputClass} value={source} onChange={(e) => setSource(e.target.value as SavedSearch["source"])}>
+                <option value="osm">{SOURCE_LABEL.osm}</option>
+                <option value="google">{SOURCE_LABEL.google}</option>
+              </select>
             </div>
             <button className={primaryButton} disabled={busy !== null}>
               {busy === "add" ? <Loader2 size={13} className="animate-spin" /> : <Plus size={13} />} Add search
@@ -202,6 +219,7 @@ export default function DiscoveryPage() {
                 <span className={`font-semibold ${s.active ? "text-[#101413]" : "text-gray-400 line-through"}`}>
                   {s.query} in {s.city}
                 </span>
+                <span className="px-2 py-0.5 rounded-full border border-gray-200 text-[10px] text-gray-600">{SOURCE_LABEL[s.source] ?? s.source}</span>
                 <span className="text-gray-500 flex-1">{s.lastRunAt ? `last run ${formatDate(s.lastRunAt)}` : "not run yet"}</span>
                 {canManage && (
                   <>
@@ -211,6 +229,16 @@ export default function DiscoveryPage() {
                       onClick={() => call(`t-${s.searchId}`, `/api/discovery/searches/${s.searchId}`, { method: "PATCH", body: JSON.stringify({ active: !s.active }) }, s.active ? "Paused" : "Resumed")}
                     >
                       {s.active ? <Pause size={12} /> : <Play size={12} />} {s.active ? "Pause" : "Resume"}
+                    </button>
+                    <button
+                      className={secondaryButton}
+                      disabled={busy !== null}
+                      onClick={() => {
+                        const next = s.source === "osm" ? "google" : "osm";
+                        call(`s-${s.searchId}`, `/api/discovery/searches/${s.searchId}`, { method: "PATCH", body: JSON.stringify({ source: next }) }, `Now uses ${SOURCE_LABEL[next]}`);
+                      }}
+                    >
+                      Use {s.source === "osm" ? "Google" : "OpenStreetMap"}
                     </button>
                     <button
                       className={secondaryButton}
@@ -281,6 +309,13 @@ export default function DiscoveryPage() {
             </table>
           </div>
         )}
+        <p className="text-[10px] text-gray-400">
+          Business data from OpenStreetMap is ©{" "}
+          <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer" className="underline">
+            OpenStreetMap contributors
+          </a>
+          , available under the Open Database License.
+        </p>
       </section>
       {notice}
     </div>

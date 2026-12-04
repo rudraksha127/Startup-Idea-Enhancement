@@ -56,6 +56,8 @@ export interface LeadRecord {
   source: string;
   sourceAttribution?: string;
   googlePlaceId?: string;
+  /** OpenStreetMap element, e.g. "node/123" (dedupe key for discovery from OpenStreetMap). */
+  osmId?: string;
   createdAt: string;
   updatedAt: string;
 }

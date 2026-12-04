@@ -25,6 +25,7 @@ The plan is in [IMPLEMENTATION_ROADMAP.md](IMPLEMENTATION_ROADMAP.md).
 | D-campaigns | Campaigns dropped: no table, no API. Outreach is tracked per message; analytics come from message rows | Founder, 4 Dec 2026 |
 | D-places-storage | "Add as lead" from Map Explorer stores only Google's place ID, the name, the business type and the city. Phone, website and rating are not copied from Google; the founder checks the Google listing and types them in. No live Place Details lookups | Founder, 4 Dec 2026 (Maps Platform terms §3.2.3) |
 | D-discovery | Daily discovery runs inside the Express API: saved searches, about 60 businesses a day (3 searches × 20; adjustable 1–20 searches), each new business audited and scored automatically, one Telegram summary a day. Google's website, rating and review count are used in memory only; what is stored is our own audit and score with bucketed reasons. Nobody is contacted | Founder, 4 Dec 2026 |
+| D-discovery-osm | Google billing needs a card the founder does not have, so OpenStreetMap (public Overpass API, free, no key) is a second discovery source and the default for new searches. Its open data (name, type, address, website, phone, email) is stored with attribution "© OpenStreetMap contributors (ODbL)"; no credit is used. Google stays selectable per search for when billing exists | Founder, 4 Dec 2026 ("openstreet") |
 | D-contacts | Contact details for discovered leads come from what the business publishes on its own website (found during the audit visit), stored with source page and date. Nothing guessed; leads without a website stay manual (Inc 4b, not built yet) | Founder, 4 Dec 2026 |
 | D-outreach-playbook | Cold first-touch outreach: the founder approves an outreach playbook once (sender, audience rules, templates, follow-ups, daily limit); after that sending runs within its limits and pauses itself on bounce/complaint/provider problems. Supersedes the per-message approval of D-outreach for cold first-touch once built (Inc 4c/4d). Live sending only after the founder's explicit go-live | Founder, 4 Dec 2026 |
 
@@ -36,9 +37,16 @@ The plan is in [IMPLEMENTATION_ROADMAP.md](IMPLEMENTATION_ROADMAP.md).
 | 2 — real persistence | DONE (verified on PGlite; Supabase BLOCKED) | `adff2c9` SqlExecutor + fail-closed `DATABASE_URL`; `57adca8` orgs/users + atomic credits (S10); `c416f8b` leads; `c522972` clients/projects/invoices; `d3d952f` all remaining repositories, Catalyst + SDK + supabase-js removed; `f919cc5` durable Stripe webhook de-duplication |
 | 3 — one API path from the UI | IN PROGRESS | `915595d` leads (stages, dedupe, notes, CSV, idempotent convert); `c0c495e` leads UI; `751ddbe` dashboard; `d33f8b1`/`861973e` clients, projects, billing; `019e568`/`29e97b1` settings, team invites, service packages, integrations; `ba809af` outreach workflow + opt-out list + analytics; Inc 3.9 Map Explorer live-only, agents honest, audits/search on Express, Mongo removed (this commit) |
 | 4a — daily discovery + qualification | DONE (local; live Google/Telegram BLOCKED on keys) | Migration `20261205000001_discovery.sql`; `backend/src/modules/discovery/*`; `/discovery` page; `tests/unit/discovery.test.ts` (17 tests) |
+| 4a.1 — OpenStreetMap source | DONE (local, stubbed Overpass); live run UNVERIFIED: both public Overpass servers were at capacity during the check (runs recorded as skipped, retried every 10 min) | Migration `20261205000002_discovery_osm.sql`; `backend/src/integrations/overpass.ts`; `tests/unit/discovery-osm.test.ts` (11 tests); `tests/setup/no-local-env.ts` |
 | 4b–4g — contacts, playbook, sending, replies, handoff, funnel dashboard | PENDING | Plan: re-plan of 4 Dec 2026 (below) |
 
 ## Last verified test run
+4 Dec 2026, Inc 4a.1 (OpenStreetMap discovery source):
+- `npx vitest run` → **37 files, 283/283 passed** (11 new: tag mapping and city area, query injection stripped, parsing of contacts/closed/unnamed/duplicates, open data stored with attribution, no credit and no Google call, 20 per day then continue next day, all servers busy → skipped and retried, failover to the second server, unknown city/400 → failed, OSM id dedupe per organization, source switch, "new today" and summary include OSM leads)
+- Tests no longer read the developer's local `.env` (`tests/setup/no-local-env.ts` blanks its keys before the API loads), so no test can call Google, an AI provider, Resend or Stripe with real keys.
+- `npx eslint frontend/src`, `npm run typecheck:all`, `npm run build:api`, `npm run build:frontend` → all exit 0
+- Live (local API, real Overpass): overpass-api.de answered 502 "at capacity" and overpass.kumi.systems 504/timeouts; the run was recorded as `skipped` with a readable reason, as designed. A successful live OpenStreetMap run is still UNVERIFIED.
+
 4 Dec 2026, Inc 4a (daily discovery):
 - `npx vitest run` → **36 files, 272/272 passed** (17 new discovery tests: minimal storage, one run per search per day incl. concurrency, skipped/retry without key, no credits, refund on Google failure, audits stored/unreachable not, bucketed reasons, one Telegram summary a day, no-op without token, signed wake-up webhook, RBAC, tenant isolation, "new today" filter)
 - `npx eslint frontend/src`, `npm run typecheck:all`, `npm run build:api`, `npm run build:frontend` → all exit 0
@@ -58,7 +66,7 @@ Still to do in Increment 3:
 
 ## Blocked (needs the founder)
 - **Supabase project and connection string** in the local `.env`. This is needed to verify against real Supabase. Until then, persistence is verified on PGlite only.
-- **API keys** for Google Places, Gemini, Claude and OpenAI. Until then, business search is off (clearly stated in the UI) and agents use fixed rules only.
+- **Google billing** (needs a card) for Google Places. Until then daily discovery uses OpenStreetMap only; Map Explorer business search stays off. AI keys (Gemini, Claude, OpenAI) are not connected yet; agents use fixed rules only.
 - **Where Express is hosted** (today: Catalyst AppSail via `catalyst.json`). Nothing is deployed without approval. If the host sleeps idle apps, set up a morning call to the signed `POST /api/v1/n8n/webhook/discovery-tick` (n8n schedule or host cron).
 - **Telegram bot** (`TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`) for the daily summary.
 - **Sending domain and email provider** (getkodaro.com not bought yet) before any outreach can be sent; then 2–3 weeks of inbox warm-up.

@@ -1,4 +1,7 @@
 export const DISCOVERY_SOURCE = "Google Places (daily)";
+export const OSM_DISCOVERY_SOURCE = "OpenStreetMap (daily)";
+/** Lead `source` values written by daily discovery (the "New today" filter and the summary). */
+export const DISCOVERY_SOURCES = [DISCOVERY_SOURCE, OSM_DISCOVERY_SOURCE];
 const TZ = "Asia/Kolkata";
 
 export function istDate(d: Date): string {

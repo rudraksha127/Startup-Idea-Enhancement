@@ -2,11 +2,15 @@ import { getDb } from "../infrastructure/persistence/sql/database.js";
 import type { SqlExecutor } from "../infrastructure/persistence/sql/executor.js";
 import { fromRow, newId } from "../infrastructure/persistence/sql/rows.js";
 
+export type DiscoverySource = "osm" | "google";
+
 export interface DiscoverySearchRecord {
   searchId: string;
   organizationId: string;
   query: string;
   city: string;
+  /** Where the search runs: OpenStreetMap (free) or Google Places (billed). */
+  source: DiscoverySource;
   active: boolean;
   nextPageToken?: string;
   lastRunAt?: string;
@@ -60,24 +64,24 @@ export class DiscoveryRepository {
     return rows[0] ? mapSearch(rows[0]) : null;
   }
 
-  static async createSearch(data: { organizationId: string; query: string; city: string; createdBy?: string }, q?: SqlExecutor) {
+  static async createSearch(data: { organizationId: string; query: string; city: string; source: DiscoverySource; createdBy?: string }, q?: SqlExecutor) {
     const db = q ?? (await getDb());
     const { rows } = await db.query(
-      `insert into public.discovery_searches (search_id, organization_id, query, city, created_by)
-       values ($1, $2, $3, $4, $5) returning *`,
-      [newId("dsr"), data.organizationId, data.query, data.city, data.createdBy ?? null]
+      `insert into public.discovery_searches (search_id, organization_id, query, city, source, created_by)
+       values ($1, $2, $3, $4, $5, $6) returning *`,
+      [newId("dsr"), data.organizationId, data.query, data.city, data.source, data.createdBy ?? null]
     );
     return mapSearch(rows[0]);
   }
 
-  static async updateSearch(searchId: string, orgId: string, fields: { active?: boolean; query?: string; city?: string }, q?: SqlExecutor) {
+  static async updateSearch(searchId: string, orgId: string, fields: { active?: boolean; query?: string; city?: string; source?: DiscoverySource }, q?: SqlExecutor) {
     const db = q ?? (await getDb());
     const { rows } = await db.query(
       `update public.discovery_searches
-          set active = coalesce($3, active), query = coalesce($4, query), city = coalesce($5, city),
-              next_page_token = case when $4::text is not null or $5::text is not null then null else next_page_token end
+          set active = coalesce($3, active), query = coalesce($4, query), city = coalesce($5, city), source = coalesce($6, source),
+              next_page_token = case when $4::text is not null or $5::text is not null or $6::text is not null then null else next_page_token end
         where search_id = $1 and organization_id = $2 returning *`,
-      [searchId, orgId, fields.active ?? null, fields.query ?? null, fields.city ?? null]
+      [searchId, orgId, fields.active ?? null, fields.query ?? null, fields.city ?? null, fields.source ?? null]
     );
     return rows[0] ? mapSearch(rows[0]) : null;
   }
@@ -91,6 +95,17 @@ export class DiscoveryRepository {
   static async markSearched(searchId: string, nextPageToken: string | null, q?: SqlExecutor): Promise<void> {
     const db = q ?? (await getDb());
     await db.query("update public.discovery_searches set next_page_token = $2, last_run_at = now() where search_id = $1", [searchId, nextPageToken]);
+  }
+
+  /** Which of these OpenStreetMap elements are already leads in the organization. */
+  static async knownOsmIds(orgId: string, osmIds: string[], q?: SqlExecutor): Promise<Set<string>> {
+    if (osmIds.length === 0) return new Set();
+    const db = q ?? (await getDb());
+    const { rows } = await db.query<{ osm_id: string }>(
+      "select osm_id from public.leads where organization_id = $1 and osm_id = any($2::text[])",
+      [orgId, osmIds]
+    );
+    return new Set(rows.map((r) => r.osm_id));
   }
 
   /**

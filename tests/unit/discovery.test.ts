@@ -58,8 +58,9 @@ function stubProviders(pages: Array<{ places: unknown[]; nextPageToken?: string 
   return { google, telegram };
 }
 
+/** These tests cover the Google source; OpenStreetMap is in discovery-osm.test.ts. */
 async function addSearch(owner: string, query = "dentist", city = "Indore") {
-  const res = await request(app).post("/api/v1/discovery/searches").set("Authorization", owner).send({ query, city });
+  const res = await request(app).post("/api/v1/discovery/searches").set("Authorization", owner).send({ query, city, source: "google" });
   expect(res.status).toBe(201);
   return res.body.search.searchId as string;
 }

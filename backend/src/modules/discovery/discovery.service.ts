@@ -9,19 +9,25 @@ import { MapsService, type PlaceResult } from "../maps/maps.service.js";
 import { LeadsService } from "../leads/leads.service.js";
 import { runBackendWebsiteAudit, type AuditFetchDeps } from "../leads/website-audit-engine.js";
 import { sendTelegram, type TelegramResult } from "../../integrations/telegram.js";
+import { OSM_ATTRIBUTION, OSM_BUSY, areaName, searchOsm, type OsmPlace } from "../../integrations/overpass.js";
 import { cityFromAddress, scoreDiscoveredLead, type Tier } from "./scoring.js";
-import { DISCOVERY_SOURCE, istDate, istDayStart, istHour } from "./time.js";
+import { DISCOVERY_SOURCE, DISCOVERY_SOURCES, OSM_DISCOVERY_SOURCE, istDate, istDayStart, istHour } from "./time.js";
 
-export { DISCOVERY_SOURCE, istDate, istDayStart, istHour };
+export { DISCOVERY_SOURCE, OSM_DISCOVERY_SOURCE, istDate, istDayStart, istHour };
+
+/** New leads added per OpenStreetMap search per day (Google returns 20 per page). */
+export const OSM_PER_RUN = 20;
 
 /**
  * Daily lead discovery (decision D-discovery, 4 Dec 2026).
  *
- * Each day the organization's saved searches are run through the official Places API (New),
- * at most `discovery_daily_searches` of them and each at most once (the daily slot). New
- * operating businesses become Prospect leads with only place ID, name, type and city stored
- * (D-places-storage). The website, rating and review count Google returns are used in memory to
- * audit and score the lead; what is stored is our own audit and score. Nobody is contacted.
+ * Each day the organization's saved searches are run, at most `discovery_daily_searches` of them
+ * and each at most once (the daily slot). Each search names its source:
+ *  - "osm": OpenStreetMap through the public Overpass API (free). Open data (ODbL), so name, type,
+ *    address, website, phone and email are stored with attribution. Up to OSM_PER_RUN new leads.
+ *  - "google": the official Places API (New), billed. Only place ID, name, type and city are stored
+ *    (D-places-storage); website, rating and reviews are used in memory to audit and score.
+ * Our own website audit and score are stored. Nobody is contacted.
  */
 /** Overridable in tests: the audit's page fetcher and the clock. */
 export const discoveryDeps: { fetchPage?: AuditFetchDeps["fetchPage"]; now: () => Date } = { now: () => new Date() };
@@ -30,10 +36,16 @@ export const searchInputSchema = z
   .object({
     query: z.string().trim().min(2, "Say what kind of business to look for").max(120),
     city: z.string().trim().min(2, "Say which city or area").max(120),
+    source: z.enum(["osm", "google"]).default("osm"),
   })
   .strip();
 const searchPatchSchema = z
-  .object({ active: z.boolean().optional(), query: z.string().trim().min(2).max(120).optional(), city: z.string().trim().min(2).max(120).optional() })
+  .object({
+    active: z.boolean().optional(),
+    query: z.string().trim().min(2).max(120).optional(),
+    city: z.string().trim().min(2).max(120).optional(),
+    source: z.enum(["osm", "google"]).optional(),
+  })
   .strip();
 const settingsSchema = z.object({ dailySearches: z.number().int().min(1).max(20) }).strip();
 
@@ -69,7 +81,7 @@ export class DiscoveryService {
   static async addSearch(orgId: string, body: unknown, userId?: string) {
     const input = searchInputSchema.parse(body ?? {});
     try {
-      return await DiscoveryRepository.createSearch({ organizationId: orgId, query: input.query, city: input.city, createdBy: userId });
+      return await DiscoveryRepository.createSearch({ organizationId: orgId, query: input.query, city: input.city, source: input.source, createdBy: userId });
     } catch (err) {
       if ((err as { code?: string })?.code === "23505") throw new HttpError(409, "You already have this search", "DUPLICATE_SEARCH");
       throw err;
@@ -108,6 +120,7 @@ export class DiscoveryService {
     const run = await DiscoveryRepository.claimSlot(search, runDate, trigger);
     if (!run) return { run: null, alreadyRan: true, leads: [] };
     const orgId = search.organizationId;
+    if (search.source === "osm") return this.runOsmSearch(search, run, runDate, trigger, userId);
 
     if (!MapsService.getStatus().configured) {
       return { run: await DiscoveryRepository.finishRun(run.runId, "skipped", ZERO, "No Google Places API key (GOOGLE_MAPS_SERVER_KEY)"), leads: [] };
@@ -148,16 +161,96 @@ export class DiscoveryService {
     }
 
     await DiscoveryRepository.markSearched(search.searchId, nextPageToken);
+    return this.complete(search, run, counts, leads, trigger, userId);
+  }
+
+  private static async complete(
+    search: DiscoverySearchRecord,
+    run: DiscoveryRunRecord,
+    counts: RunCounts,
+    leads: Array<DiscoveredLead & { audited: boolean }>,
+    trigger: "schedule" | "manual",
+    userId?: string
+  ): Promise<SearchRunResult> {
     const finished = await DiscoveryRepository.finishRun(run.runId, "completed", counts);
     await AuditLogsRepository.log({
       auditId: "",
-      organizationId: orgId,
+      organizationId: search.organizationId,
       userId,
       action: "discovery.run",
       resource: `discovery_run:${run.runId}`,
-      metadataJson: JSON.stringify({ searchId: search.searchId, trigger, ...counts }),
+      metadataJson: JSON.stringify({ searchId: search.searchId, source: search.source, trigger, ...counts }),
     });
     return { run: finished, leads: leads.map(({ audited: _a, ...l }) => l) };
+  }
+
+  /**
+   * OpenStreetMap search: free, so no credit is used. Places that are already leads are skipped
+   * before anything is written; the first OSM_PER_RUN new ones (stable order) become leads, so the
+   * next day continues where this one stopped. A busy or unreachable Overpass server leaves the
+   * slot "skipped", so a later tick retries it.
+   */
+  private static async runOsmSearch(
+    search: DiscoverySearchRecord,
+    run: DiscoveryRunRecord,
+    runDate: string,
+    trigger: "schedule" | "manual",
+    userId?: string
+  ): Promise<SearchRunResult> {
+    const orgId = search.organizationId;
+    let result: Awaited<ReturnType<typeof searchOsm>>;
+    try {
+      result = await searchOsm(search.query, search.city);
+    } catch (err) {
+      const message = err instanceof HttpError ? err.message : "OpenStreetMap search failed";
+      const status = err instanceof HttpError && err.code === OSM_BUSY ? "skipped" : "failed";
+      return { run: await DiscoveryRepository.finishRun(run.runId, status, ZERO, message), leads: [] };
+    }
+    if (!result.areaFound) {
+      const message = `"${search.city}" was not found on OpenStreetMap; try the city name only, e.g. "Indore"`;
+      return { run: await DiscoveryRepository.finishRun(run.runId, "failed", ZERO, message), leads: [] };
+    }
+
+    const known = await DiscoveryRepository.knownOsmIds(orgId, result.places.map((p) => p.osmId));
+    const counts: RunCounts = { ...ZERO, found: result.places.length, duplicates: known.size };
+    const leads: Array<DiscoveredLead & { audited: boolean }> = [];
+    for (const place of result.places) {
+      if (counts.newLeads >= OSM_PER_RUN) break;
+      if (known.has(place.osmId)) continue;
+      try {
+        const lead = await this.addOsmPlace(orgId, search, place, runDate);
+        leads.push(lead);
+        counts.newLeads++;
+        if (lead.audited) counts.audited++;
+        if (!lead.hasWebsite) counts.noWebsite++;
+      } catch (err) {
+        if (isDuplicate(err)) counts.duplicates++;
+        else counts.errors++;
+      }
+    }
+    await DiscoveryRepository.markSearched(search.searchId, null);
+    return this.complete(search, run, counts, leads, trigger, userId);
+  }
+
+  /** Creates a lead from open data (stored with attribution), then audits and scores it. */
+  private static async addOsmPlace(orgId: string, search: DiscoverySearchRecord, place: OsmPlace, runDate: string) {
+    const city = place.city ?? areaName(search.city);
+    const created = await LeadsService.createLead(
+      {
+        businessName: place.name,
+        category: place.typeLabel,
+        city: city.slice(0, 100),
+        address: place.address,
+        website: place.website,
+        phone: place.phone,
+        email: place.email,
+        osmId: place.osmId,
+        source: OSM_DISCOVERY_SOURCE,
+        sourceAttribution: `Daily search: ${search.query} in ${search.city}. Data ${OSM_ATTRIBUTION}, https://www.openstreetmap.org/${place.osmId}`.slice(0, 500),
+      } as Parameters<typeof LeadsService.createLead>[0],
+      orgId
+    );
+    return this.auditAndScore(orgId, search, runDate, created, { website: place.website, rating: null, reviewCount: null, listedOn: "OpenStreetMap", city });
   }
 
   /** A stored page token can expire; then the search starts again from the first page. */
@@ -186,12 +279,29 @@ export class DiscoveryService {
       orgId
     );
 
-    const hasWebsite = Boolean(place.website);
+    return this.auditAndScore(orgId, search, runDate, created, {
+      website: place.website ?? undefined,
+      rating: place.rating ?? null,
+      reviewCount: place.reviewCount ?? null,
+      listedOn: "Google",
+      city,
+    });
+  }
+
+  /** Audits the website (if any), stores our audit, score and a note. */
+  private static async auditAndScore(
+    orgId: string,
+    search: DiscoverySearchRecord,
+    runDate: string,
+    created: { leadId: string; businessName: string },
+    info: { website?: string; rating: number | null; reviewCount: number | null; listedOn: "Google" | "OpenStreetMap"; city: string }
+  ): Promise<DiscoveredLead & { audited: boolean }> {
+    const hasWebsite = Boolean(info.website);
     let auditScore: number | null = null;
     let unreachable = false;
-    if (place.website) {
+    if (info.website) {
       try {
-        const result = await runBackendWebsiteAudit({ website: place.website }, { fetchPage: discoveryDeps.fetchPage });
+        const result = await runBackendWebsiteAudit({ website: info.website }, { fetchPage: discoveryDeps.fetchPage });
         if (result.dataMode === "live_html") {
           await LeadsRepository.saveAudit({
             auditId: newId("audit"),
@@ -213,16 +323,23 @@ export class DiscoveryService {
       }
     }
 
-    const scored = scoreDiscoveredLead({ hasWebsite, auditScore, websiteUnreachable: unreachable, rating: place.rating, reviewCount: place.reviewCount });
+    const scored = scoreDiscoveredLead({
+      hasWebsite,
+      auditScore,
+      websiteUnreachable: unreachable,
+      rating: info.rating,
+      reviewCount: info.reviewCount,
+      listedOn: info.listedOn,
+    });
     await LeadsRepository.update(created.leadId, orgId, { opportunityScore: scored.score });
     await LeadsRepository.addNote({
       noteId: newId("note"),
       leadId: created.leadId,
       organizationId: orgId,
       author: "Daily discovery",
-      text: `Found by the daily search "${search.query}" in ${search.city} on ${runDate}. Score ${scored.score}/100 (${scored.tier}). ${scored.reasons.join(". ")}.`,
+      text: `Found by the daily ${info.listedOn} search "${search.query}" in ${search.city} on ${runDate}. Score ${scored.score}/100 (${scored.tier}). ${scored.reasons.join(". ")}.`,
     });
-    return { leadId: created.leadId, name: created.businessName, city, score: scored.score, tier: scored.tier, hasWebsite, audited: auditScore !== null };
+    return { leadId: created.leadId, name: created.businessName, city: info.city, score: scored.score, tier: scored.tier, hasWebsite, audited: auditScore !== null };
   }
 
   // ------------------------------------------------------------ one organization, one day
@@ -247,13 +364,13 @@ export class DiscoveryService {
     const runs = await DiscoveryRepository.runsOn(orgId, runDate);
     // Leads created by today's runs: from the first run's start (the database clock), top 5 by score.
     const firstStart = runs.length ? new Date(Math.min(...runs.map((r) => Date.parse(r.startedAt)))) : istDayStart(runDate);
-    const { leads } = await LeadsRepository.findByOrg(orgId, { source: DISCOVERY_SOURCE, createdFrom: firstStart, limit: 5 });
+    const { leads } = await LeadsRepository.findByOrg(orgId, { source: DISCOVERY_SOURCES, createdFrom: firstStart, limit: 5 });
     const completed = runs.filter((r) => r.status === "completed");
     const newLeads = completed.reduce((n, r) => n + r.newLeads, 0);
     const lines = [`AgencyOS daily discovery, ${runDate}`];
     lines.push(`${newLeads} new lead${newLeads === 1 ? "" : "s"} from ${completed.length} search${completed.length === 1 ? "" : "es"}.`);
     const noSite = completed.reduce((n, r) => n + r.noWebsite, 0);
-    if (newLeads > 0) lines.push(`${noSite} of them have no website listed on Google.`);
+    if (newLeads > 0) lines.push(`${noSite} of them have no website listed.`);
     const top = leads.filter((l) => typeof l.opportunityScore === "number");
     if (top.length) {
       lines.push("", "Top by score:");

@@ -12,7 +12,7 @@ import { runBackendWebsiteAudit } from "./website-audit-engine.js";
 import { STAGES, allowedNextStages, canTransition, isStage, type Stage } from "./stages.js";
 import { companyDomain, normalizeEmail, normalizePhone, normalizeWebsite } from "./normalize.js";
 import { csvCell, parseLeadImport, toCsv } from "./csv.js";
-import { DISCOVERY_SOURCE, istDate, istDayStart } from "../discovery/time.js";
+import { DISCOVERY_SOURCES, istDate, istDayStart } from "../discovery/time.js";
 
 export interface GetLeadsQuery {
   orgId: string;
@@ -76,6 +76,7 @@ function toAuditDto(a: LeadAuditRecord): LeadAuditDto {
 
 const DUPLICATE_LABEL: Record<DuplicateMatch["reason"], string> = {
   googlePlaceId: "the same Google place",
+  osmId: "the same OpenStreetMap place",
   domain: "the same website domain",
   phone: "the same phone number",
   email: "the same email",
@@ -96,14 +97,16 @@ function isUniqueViolation(err: unknown): boolean {
 
 interface DedupeKeys {
   googlePlaceId?: string;
+  osmId?: string;
   domain?: string;
   phoneNormalized?: string;
   email?: string;
 }
 
-function dedupeKeys(input: { website?: string; email?: string; phone?: string; googlePlaceId?: string }): DedupeKeys {
+function dedupeKeys(input: { website?: string; email?: string; phone?: string; googlePlaceId?: string; osmId?: string }): DedupeKeys {
   return {
     googlePlaceId: input.googlePlaceId || undefined,
+    osmId: input.osmId || undefined,
     domain: companyDomain(input.website, input.email),
     phoneNormalized: normalizePhone(input.phone),
     email: normalizeEmail(input.email),
@@ -127,7 +130,7 @@ export class LeadsService {
         stage,
         category,
         search: params.search?.trim() || undefined,
-        ...(params.newToday ? { source: DISCOVERY_SOURCE, createdFrom: istDayStart(istDate(new Date())) } : {}),
+        ...(params.newToday ? { source: DISCOVERY_SOURCES, createdFrom: istDayStart(istDate(new Date())) } : {}),
         limit,
         offset: (page - 1) * limit,
       }),
@@ -191,6 +194,7 @@ export class LeadsService {
             source: input.source ?? "Manual Entry",
             sourceAttribution: input.sourceAttribution,
             googlePlaceId: keys.googlePlaceId,
+            osmId: keys.osmId,
             domain: keys.domain,
             phoneNormalized: keys.phoneNormalized,
             stage: "Prospect",

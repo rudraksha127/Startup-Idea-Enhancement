@@ -171,14 +171,16 @@ The following 15 Route Handlers are implemented and verified in `src/app/api/`:
 - `GET /search?q=` → `{ results[] }` (`id, type lead|client|project, title, subtitle, href`) over the organization's own leads, clients and projects; `%`/`_` matched literally; fewer than 2 characters → empty. Next: `GET /api/search`.
 
 ### 3.9 Daily discovery (Express `/api/v1/discovery`, proxied by Next `/api/discovery/*`) — 4 Dec 2026
-- `GET /discovery/searches` → `{ searches[], dailySearches, placesConfigured }`; each search `searchId, query, city, active, nextPageToken?, lastRunAt?`.
-- `POST /discovery/searches` `{ query, city }` (owner/admin) → 201 `{ search }`; 400 invalid; 409 `DUPLICATE_SEARCH` (same query and city, case-insensitive).
-- `PATCH /discovery/searches/:id` `{ active?, query?, city? }` and `DELETE /discovery/searches/:id` (owner/admin); another organization's id → 404.
+- `GET /discovery/searches` → `{ searches[], dailySearches, placesConfigured }`; each search `searchId, query, city, source (osm|google), active, nextPageToken?, lastRunAt?`.
+- `POST /discovery/searches` `{ query, city, source? = "osm" }` (owner/admin) → 201 `{ search }`; 400 invalid; 409 `DUPLICATE_SEARCH` (same query and city, case-insensitive).
+- `PATCH /discovery/searches/:id` `{ active?, query?, city?, source? }` and `DELETE /discovery/searches/:id` (owner/admin); another organization's id → 404.
 - `PUT /discovery/settings` `{ dailySearches: 1–20 }` (owner/admin).
 - `GET /discovery/runs` → `{ runs[] }` (newest first): `runId, query, city, runDate (IST), trigger schedule|manual, status running|completed|failed|skipped, found, newLeads, duplicates, audited, noWebsite, errors, error?`.
 - `POST /discovery/run` (owner/admin, rate-limited) → `{ runDate, dailySearches, runs[], leads[] }`: runs today's due searches in the same daily slots as the scheduler (a search already run today is not run again; a skipped slot can be retried).
 - `POST /n8n/webhook/discovery-tick` (n8n HMAC or `x-n8n-secret`; 503 without `N8N_WEBHOOK_SECRET`) → `{ orgs, summaries }`: the scheduler tick, for hosts that sleep the API.
-- `GET /leads?new=today` → only leads added by daily discovery since the start of today (IST), best score first.
+- `GET /leads?new=today` → only leads added by daily discovery (either source) since the start of today (IST), best score first.
+- OpenStreetMap searches (Inc 4a.1) call the public Overpass API (`OVERPASS_URL`, comma-separated, default overpass-api.de then overpass.kumi.systems). No credit is used. A busy server (429/5xx, timeout, error page) is followed by the next; when all are busy the run is `skipped` and retried by a later tick. Unknown city or a rejected query → `failed`. Leads get `source = "OpenStreetMap (daily)"`, `osmId`, and ODbL attribution in `sourceAttribution`.
+- `POST /leads` also accepts `osmId` (`node|way|relation/<id>`); a second lead with the same `osmId` in an organization → 409 `DUPLICATE_LEAD`.
 
 ### 3.6 Outreach (Express `/api/v1/outreach`, proxied by Next `/api/outreach/*`) — 4 Dec 2026
 AgencyOS never sends. Every forward step re-checks the opt-out list (409 `SUPPRESSED`).

@@ -14,6 +14,8 @@ export interface DiscoveryScoreInput {
   websiteUnreachable: boolean;
   rating: number | null;
   reviewCount: number | null;
+  /** Where the business was found; only changes the wording of the reasons. Default Google. */
+  listedOn?: "Google" | "OpenStreetMap";
 }
 
 export type Tier = "Hot" | "Warm" | "Nurture" | "Unqualified";
@@ -30,7 +32,11 @@ export function scoreDiscoveredLead(input: DiscoveryScoreInput): DiscoveryScore 
   let website = 0;
   if (!input.hasWebsite) {
     website = 50;
-    reasons.push("No website listed on Google");
+    reasons.push(
+      input.listedOn === "OpenStreetMap"
+        ? "No website listed on OpenStreetMap (it may still have one; OpenStreetMap is often incomplete)"
+        : "No website listed on Google"
+    );
   } else if (typeof input.auditScore === "number") {
     website = Math.round((100 - input.auditScore) * 0.5);
     reasons.push(`Website checked: ${Math.round(input.auditScore)}/100 on our audit`);
@@ -44,7 +50,7 @@ export function scoreDiscoveredLead(input: DiscoveryScoreInput): DiscoveryScore 
   if (typeof input.rating === "number") {
     rating = input.rating >= 4 ? 25 : input.rating >= 3 ? 10 : 0;
     reasons.push(input.rating >= 4 ? "Well rated on Google" : input.rating >= 3 ? "Average rating on Google" : "Low rating on Google");
-  } else {
+  } else if (input.listedOn !== "OpenStreetMap") {
     reasons.push("No Google rating");
   }
 
