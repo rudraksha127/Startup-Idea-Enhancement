@@ -8,6 +8,7 @@ import { leadsModule } from "./leads/index.js";
 import { clientsModule } from "./clients/index.js";
 import { projectsModule } from "./projects/index.js";
 import { campaignsModule } from "./campaigns/index.js";
+import { outreachModule } from "./outreach/index.js";
 import { agentsModule } from "./agents/index.js";
 import { dashboardModule } from "./dashboard/index.js";
 import { analyticsModule } from "./analytics/index.js";
@@ -36,6 +37,7 @@ export const activeModules: AppModule[] = [
   clientsModule,
   projectsModule,
   campaignsModule,
+  outreachModule,
   agentsModule,
   dashboardModule,
   analyticsModule,

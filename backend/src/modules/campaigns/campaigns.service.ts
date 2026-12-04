@@ -54,30 +54,4 @@ export class CampaignsService {
   static async getOutreachMessages(orgId: string, campaignId?: string) {
     return CampaignsRepository.findMessages(campaignId || "", orgId);
   }
-
-  static async createOutreachMessage(data: Record<string, any>, orgId: string) {
-    return CampaignsRepository.createMessage({
-      messageId: `msg_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
-      campaignId: data.campaignId || "default",
-      leadId: data.leadId || "unassigned",
-      organizationId: orgId,
-      channel: data.channel || "Email",
-      subject: data.subject || "Website Performance Audit",
-      body: data.body || "",
-      status: data.dryRunMode !== false ? "Draft" : "Queued",
-    });
-  }
-
-  static async createCampaignMessage(campaignId: string, data: Record<string, any>, orgId: string) {
-    return CampaignsRepository.createMessage({
-      messageId: `msg_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
-      campaignId,
-      leadId: data.leadId || "unassigned",
-      organizationId: orgId,
-      channel: data.channel || "Email",
-      subject: data.subject || "Website Performance Audit",
-      body: data.body || "",
-      status: data.dryRunMode ? "Draft" : "Queued",
-    });
-  }
 }

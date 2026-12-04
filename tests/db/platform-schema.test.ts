@@ -14,7 +14,7 @@ const MIGRATIONS_DIR = path.resolve(__dirname, "../../supabase/migrations");
 const TABLES = [
   "organizations", "users", "leads", "lead_audits", "lead_notes", "campaigns", "outreach_messages",
   "replies", "meetings", "proposals", "clients", "projects", "tasks", "invoices", "templates",
-  "agent_configs", "agent_executions", "audit_logs", "processed_webhook_events", "lead_stage_events",
+  "agent_configs", "agent_executions", "audit_logs", "processed_webhook_events", "lead_stage_events", "suppressions",
 ];
 
 let db: PGlite;

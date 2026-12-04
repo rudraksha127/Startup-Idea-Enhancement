@@ -18,6 +18,8 @@
 > - `20261204000001_team_invites.sql` (4 Dec 2026): `users.status` (`active` | `invited`, default `active`), `users.invite_token_hash` (sha256 of the one-time token; the token itself is never stored) and `users.invite_expires_at`. A CHECK keeps them consistent (an invited user has a hash and an expiry; an active one has neither). A unique partial index covers the hash. Invited users cannot sign in.
 > - `20261204000002_service_packages.sql` (4 Dec 2026): `templates` become each organization's own service packages. Adds `organization_id` (FK, NOT NULL; the old shared demo rows with no organization are deleted) and `updated_at` with the `set_updated_at` trigger, plus an index on `organization_id`.
 >
+> - `20261204000003_outreach_workflow.sql` (4 Dec 2026): new `suppressions` table (per organization; `kind` email|phone, normalised `value`, unique per org; RLS on). `outreach_messages`: statuses are now Draft, Pending_Approval, Approved, Rejected, Sent, Replied (old `Queued` rows go back to Pending_Approval); `campaign_id` is optional; adds `recipient`, `created_by`, `approved_by`, `approved_at`, `rejected_reason`, `updated_at` (trigger). CHECKs: an Approved/Sent/Replied message has `approved_by` and `approved_at`; a Sent/Replied one has `sent_at` (NOT VALID, so legacy rows are untouched). `replies.message_id` links a reply to its message.
+>
 > The design below is the longer-term target. Changes towards it go in new migrations.
 
 ---

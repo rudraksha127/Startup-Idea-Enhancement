@@ -152,13 +152,28 @@ The following 15 Route Handlers are implemented and verified in `src/app/api/`:
 - `POST /api/leads/import`: Ingests CSV file payload, parses rows, validates required fields, inserts leads.
 - `GET /api/leads/[leadId]/notes`: Lists chronological activity notes for a lead.
 - `POST /api/leads/[leadId]/notes`: Creates a new activity note (`note`, `call`, `email`, `meeting`, `audit`).
-- `POST /api/leads/[leadId]/outreach`: Dispatches email/WhatsApp message using pluggable provider interface (mock provider by default).
+- `POST /api/leads/[leadId]/outreach`: always 501 `SENDING_NOT_AVAILABLE`. AgencyOS does not send (see 3.6).
 
 ### 3.4 Projects & Autonomous Fleet
 - `GET /api/projects`: Lists delivery projects with task checklists and budget trackers.
 - `POST /api/projects`: Generates dev-ready project brief and pipeline card.
 - `GET /api/agents`: Returns status and daily metrics for the 4 autonomous agents.
 - `PATCH /api/agents`: Toggles agent running state or updates daily quota.
+
+### 3.6 Outreach (Express `/api/v1/outreach`, proxied by Next `/api/outreach/*`) — 4 Dec 2026
+AgencyOS never sends. Every forward step re-checks the opt-out list (409 `SUPPRESSED`).
+- `GET /outreach/messages?status=&leadId=` → `{ messages[], counts{status: n} }`. Each message: `id, leadId, businessName, channel (Email|WhatsApp), recipient, subject, body, status, approvedBy, approvedAt, rejectedReason, sentAt, createdAt, updatedAt, suppressed`.
+- `POST /outreach/messages` `{ leadId, channel, subject?, body, recipient? }` → 201 Draft. The lead must exist in the org (404); the recipient defaults to the lead's email/phone (422 `NO_RECIPIENT`); placeholders `{{business_name}} {{contact_name}} {{city}} {{website}} {{category}}` are filled.
+- `PATCH /outreach/messages/:id` `{ subject?, body?, recipient? }`: only Draft/Rejected (422 `NOT_EDITABLE`); a Rejected message returns to Draft.
+- `DELETE /outreach/messages/:id`: not for Sent/Replied (422).
+- `POST /outreach/messages/:id/submit` (Draft → Pending_Approval), `/approve` (owner/admin; → Approved, records who/when), `/reject` `{ reason }` (owner/admin), `/draft` (back to Draft), `/mark-sent` (Approved → Sent), `/reply` `{ body, intent, optOut }` (Sent → Replied; opt-out wording adds the sender to the list; returns `{ message, optOutDetected, suppressed }`). Illegal moves → 422 `INVALID_TRANSITION` with `allowed`. Concurrent duplicates → 409.
+- `POST /outreach/messages/:id/send` → 501 `SENDING_NOT_AVAILABLE`.
+- `GET /outreach/replies`.
+- `GET /outreach/suppressions`; `POST /outreach/suppressions` `{ value, reason? }` (email or phone, normalised; 201 added / 200 already listed); `DELETE /outreach/suppressions/:id` (owner/admin, audit-logged).
+- `POST /campaigns/messages` → 410 `MOVED` (it created unchecked messages).
+
+### 3.7 Analytics (Express `/api/v1/analytics/overview?range=30d|90d|12m|all`)
+Returns `kpis{totalLeads, leadsAdded, won, lost, winRate|null, messagesSent, replyRate|null, activeProjects}`, `funnel[]`, `leadsByStage`, `movements`, `sources[]` (with win rate), `categories[]`, `cities[]`, `outreach{drafted, awaitingApproval, approved, sent, replied, positiveReplies, replyRate, optOuts}`, `channelPerformance[]`, `revenue{paid[], outstanding[], chartCurrency, monthly[12], topClients[]}` (per currency), `projects{active, onHold, completed, cancelled, activeBudget}`. All from stored rows; no MRR/ARR.
 
 ### 3.5 System Health
 - `GET /api/health`: Returns `{ status: 'ok', timestamp, database: 'connected' }`.

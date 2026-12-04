@@ -72,8 +72,9 @@ describe("Backend Modular Architecture & Registry", () => {
     const facts = Object.fromEntries(res.body.data.compliance.map((f: { id: string; inPlace: boolean }) => [f.id, f.inPlace]));
     expect(facts.no_maps_scraping).toBe(true);
     expect(facts.no_outbound_sending).toBe(true);
-    // No suppression list exists yet, so DPDP/TRAI opt-out handling is not claimed.
-    expect(facts.suppression_list).toBe(false);
+    // The opt-out list and the approval step exist (outreach module, Inc 3.8).
+    expect(facts.suppression_list).toBe(true);
+    expect(facts.human_approval).toBe(true);
   });
 
   it("GET /api/v1/campaigns returns campaigns collection", async () => {

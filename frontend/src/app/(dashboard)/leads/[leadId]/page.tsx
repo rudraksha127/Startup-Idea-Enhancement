@@ -9,7 +9,7 @@ import { NotesTab } from "@/features/lead-intelligence/components/notes-tab";
 import { LeadStageSelect } from "@/features/leads/components/lead-stage";
 import { ConvertLeadDialog } from "@/features/leads/components/convert-lead-dialog";
 import { apiError, type Lead, type LeadNote, type LeadStage } from "@/features/leads/lead-model";
-import { ChevronRight, Loader2, CheckCircle2, AlertCircle, Trash2, Handshake } from "lucide-react";
+import { ChevronRight, Loader2, CheckCircle2, AlertCircle, Trash2, Handshake, Send } from "lucide-react";
 
 interface LeadDetailPageProps {
   params: Promise<{ leadId: string }>;
@@ -165,6 +165,14 @@ export default function LeadDetailPage({ params }: LeadDetailPageProps) {
           )}
         </div>
         <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {(lead.email || lead.phone) && lead.stage !== "Lost" && (
+            <Link
+              href={`/outreach?leadId=${encodeURIComponent(lead.leadId)}`}
+              className="h-8 px-3.5 rounded-lg border border-gray-300 bg-white hover:bg-gray-50 text-gray-700 text-xs font-semibold inline-flex items-center gap-1.5"
+            >
+              <Send size={12} /> Draft message
+            </Link>
+          )}
           {converted ? (
             <Link href="/clients" className="h-8 px-3.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold inline-flex items-center gap-1.5">
               <Handshake size={12} /> Converted: view clients

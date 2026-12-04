@@ -51,9 +51,7 @@ export class CampaignsController {
     return res.status(200).json({ success: true, data: messages, total: messages.length });
   };
 
-  static createOutreachMessage = async (req: Request, res: Response) => {
-    const orgId = await resolveOrgId(req);
-    const message = await CampaignsService.createOutreachMessage(req.body, orgId);
-    return res.status(201).json({ success: true, data: message });
-  };
+  /** Messages are created through /outreach/messages, which checks the lead, the recipient and the opt-out list. */
+  static createOutreachMessage = async (_req: Request, res: Response) =>
+    res.status(410).json({ error: "Use POST /outreach/messages to draft a message", code: "MOVED" });
 }

@@ -2,7 +2,7 @@
 
 > Read this first when resuming work. Update it after every commit.
 
-**Last updated:** 3 Dec 2026
+**Last updated:** 4 Dec 2026
 **Branch:** `claude/platform-baseline`, cut from `agent/antigravity/phase-4-live-map-and-analytics` at `e28d1b1`. Nothing has been pushed.
 
 ## Current objective
@@ -20,6 +20,7 @@ The plan is in [IMPLEMENTATION_ROADMAP.md](IMPLEMENTATION_ROADMAP.md).
 | D-driver | `pg` with SQL behind a `SqlExecutor` interface, not supabase-js/PostgREST. Reason: we need transactions, conditional updates and `ON CONFLICT`. PGlite runs the same SQL in tests | Plan, Increment 2 |
 | D-stages | Sales stages: Prospect → Qualified → Interested → Meeting → Requirements → Proposal → Negotiation → Won/Lost | Founder directive §6F |
 | D-outbound | No real sends without the founder's approval. Outbound defaults to dry-run (AGENTS.md rule 5) | AGENTS.md |
+| D-outreach | AgencyOS has no send path. Draft → submit → owner/admin approves → the founder sends from their own email/WhatsApp (mailto / wa.me link) → marks it sent → logs replies. The opt-out list is checked at every forward step | Inc 3.8 |
 | D-source | No Google Maps scraping. The official Places API (New) only | AGENTS.md rule 6 |
 
 ## Increment status
@@ -28,22 +29,21 @@ The plan is in [IMPLEMENTATION_ROADMAP.md](IMPLEMENTATION_ROADMAP.md).
 | 0 — foundation commit and state docs | DONE | `9dec964` (schema, config, 15 tests), `de92cd9` (docs) |
 | 1 — critical security fixes | DONE (S1–S9) | `a26b435` S1, `7e0d374` S2, `24f3788` S3/S4, `6a77661` S5/S6, `9e54de0` S7, `7906123` S8, `4c71381` S9 — see [SECURITY_ASSESSMENT.md](SECURITY_ASSESSMENT.md) |
 | 2 — real persistence | DONE (verified on PGlite; Supabase BLOCKED) | `adff2c9` SqlExecutor + fail-closed `DATABASE_URL`; `57adca8` orgs/users + atomic credits (S10); `c416f8b` leads; `c522972` clients/projects/invoices; `d3d952f` all remaining repositories, Catalyst + SDK + supabase-js removed; `f919cc5` durable Stripe webhook de-duplication |
-| 3 — one API path from the UI | PENDING | — |
+| 3 — one API path from the UI | IN PROGRESS | `915595d` leads (stages, dedupe, notes, CSV, idempotent convert); `c0c495e` leads UI; `751ddbe` dashboard; `d33f8b1`/`861973e` clients, projects, billing; `019e568`/`29e97b1` settings, team invites, service packages, integrations; Inc 3.8 outreach workflow + opt-out list + analytics (this commit) |
 | 4 — discover → convert slice | PENDING | — |
 
 ## Last verified test run
-3 Dec 2026, on `f919cc5`:
-- `npm run typecheck:all` → exit 0
-- `npx eslint frontend/src` → exit 0
-- `npx vitest run` → **28 files, 208/208 passed**
-- `npm run build:api` → exit 0
-- Restart check: API on `DATABASE_URL=pglite:<dir>` → register 201 → restart → login 200 (data survived)
-- API started with no `DATABASE_URL` (NODE_ENV=development) → refuses to start with a clear `DatabaseConfigError`
+4 Dec 2026, Inc 3.8 (outreach + analytics):
+- `npx vitest run` → **34 files, 252/252 passed**
+- `npx eslint frontend/src` → exit 0; `npm run typecheck:all` → exit 0 (after `next build` regenerates `.next/types`)
+- `npm run build:api` and `npm run build:frontend` → exit 0
+- Browser (local Express + PGlite, test account): lead → draft from the lead page → submit → approve → "I sent it" → a "please stop" reply moved the contact onto the opt-out list; analytics matched the stored rows.
 
-Known leftovers from Increment 1 (tracked, not forgotten):
-- Playwright specs in `tests/browser` and `tests/e2e` still log in with the removed demo account; they are not run in CI. Fixed in Increment 9.
-- Mongo seed files still contain a demo password; deleted with Mongo in Increment 3.
-- Fabricated data removed so far on the Express side: starter invoice, template ratings/usage counts, template fallback, template progress/budget. The Next routes and UI still show mock data until Increment 3.
+Still to do in Increment 3:
+- Agents page and Map Explorer (the maps service still has a fake "sample directory" fallback).
+- Remaining Mongo-backed Next routes: `agents`, `agents/[id]/run`, `audits`, `search`, `health`; then delete `frontend/src/models`, `lib/db/mongodb`, seed data and the mongoose dependency.
+- Campaigns: the table and `/campaigns` API still carry stored counters; the UI no longer uses them. Decide whether campaigns become a grouping of outreach messages or are dropped.
+- Playwright specs still use the removed demo account (Increment 9).
 
 ## Blocked (needs the founder)
 - **Supabase project and connection string** in the local `.env`. This is needed to verify against real Supabase. Until then, persistence is verified on PGlite only.
@@ -51,7 +51,7 @@ Known leftovers from Increment 1 (tracked, not forgotten):
 - **Where Express is hosted** (today: Catalyst AppSail via `catalyst.json`). Nothing is deployed without approval.
 
 ## Next concrete action
-Increment 3: make every Next route a thin `proxyToExpress` pass-through (helper in `frontend/src/lib/api/express-proxy.ts`), add the Express endpoints the UI still lacks, then delete Mongo and the mock arrays. Start with the leads screens, since Increment 4's slice runs through them.
+Finish Increment 3: AI agents page (only real runs and approvals), Map Explorer (remove the fake sample-directory fallback; Places API only, clearly "not configured" without a key), then delete Mongo and the remaining mock data.
 
 Local run without Supabase: set `DATABASE_URL=pglite:./.data/agencyos` in `backend/.env` (the migrations are applied automatically).
 

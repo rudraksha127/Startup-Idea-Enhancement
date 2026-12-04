@@ -26,14 +26,16 @@ export function complianceFacts(): ComplianceFact[] {
     {
       id: "suppression_list",
       label: "Opt-out / suppression list (DPDP Act, TRAI TCCCPR)",
-      inPlace: false,
-      detail: "Not built yet. It must exist, and be checked before every send, before outreach is enabled.",
+      inPlace: true,
+      detail:
+        "Opted-out emails and phone numbers are stored per workspace. Drafting, submitting, approving and marking a message sent are all refused for a listed contact, and a reply asking to stop adds the sender automatically.",
     },
     {
       id: "human_approval",
       label: "Human approval before outreach",
-      inPlace: false,
-      detail: "The approval queue for drafted messages is not built yet.",
+      inPlace: true,
+      detail:
+        "Every message needs an owner or admin to approve it before it can be marked sent. AgencyOS never sends: you send approved messages yourself.",
     },
   ];
 }

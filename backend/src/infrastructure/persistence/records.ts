@@ -121,15 +121,21 @@ export interface CampaignRecord {
 export interface OutreachMessageRecord {
   ROWID?: string;
   messageId: string;
-  campaignId: string;
+  campaignId?: string | null;
   leadId: string;
   organizationId: string;
   channel: string;
   subject: string;
   body: string;
-  status: "Draft" | "Pending_Approval" | "Queued" | "Sent" | "Failed" | "Replied";
+  status: "Draft" | "Pending_Approval" | "Approved" | "Rejected" | "Sent" | "Replied";
+  recipient?: string;
+  createdBy?: string;
+  approvedBy?: string;
+  approvedAt?: string;
+  rejectedReason?: string;
   sentAt?: string;
   createdAt: string;
+  updatedAt?: string;
 }
 
 export interface ReplyRecord {

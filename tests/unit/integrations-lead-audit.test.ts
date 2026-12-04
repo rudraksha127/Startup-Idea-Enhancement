@@ -64,8 +64,9 @@ describe("Integrations, Lead Audit & Outreach Capabilities", () => {
     expect(paths).toEqual(["/api/v1/billing/webhook", "/api/v1/n8n/webhook/lead-audit", "/api/v1/n8n/webhook/prospect-sync"]);
     const facts = Object.fromEntries(res.body.data.compliance.map((f: { id: string; inPlace: boolean }) => [f.id, f.inPlace]));
     expect(facts.no_maps_scraping).toBe(true);
-    // The suppression list is not built: it must not be reported as in place.
-    expect(facts.suppression_list).toBe(false);
+    // Still no send path; the opt-out list exists since Inc 3.8.
+    expect(facts.no_outbound_sending).toBe(true);
+    expect(facts.suppression_list).toBe(true);
   });
 
   it("does not pretend to send test webhooks", async () => {
