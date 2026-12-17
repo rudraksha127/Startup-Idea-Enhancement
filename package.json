@@ -2,6 +2,11 @@
   "name": "startup-idea-enhancement",
   "version": "0.1.0",
   "private": true,
+  "packageManager": "npm@11.16.0",
+  "workspaces": [
+    "frontend",
+    "backend"
+  ],
   "engines": {
     "node": ">=22.0.0"
   },
@@ -9,11 +14,8 @@
     "dev": "node scripts/clean-prod-next.mjs && next dev frontend",
     "dev:frontend": "node scripts/clean-prod-next.mjs && next dev frontend",
     "dev:api": "tsx watch backend/src/server.ts",
-    "build": "node scripts/build-cloudflare.mjs",
+    "build": "npm run build:frontend",
     "build:frontend": "next build frontend",
-    "build:worker": "node scripts/build-cloudflare.mjs",
-    "deploy": "node scripts/build-cloudflare.mjs && wrangler deploy",
-    "preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
     "build:api": "tsc -p backend/tsconfig.json",
     "start": "next start frontend",
     "lint": "eslint frontend/src",
@@ -51,7 +53,6 @@
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.3.14",
-    "@opennextjs/cloudflare": "^1.20.17",
     "@playwright/test": "^1.49.1",
     "@testing-library/dom": "^10.4.0",
     "@testing-library/react": "^16.1.0",
@@ -76,7 +77,6 @@
     "tailwindcss": "^3.4.19",
     "tsx": "^4.19.2",
     "typescript": "^5.9.3",
-    "vitest": "^2.1.8",
-    "wrangler": "^4.162.0"
+    "vitest": "^2.1.8"
   }
 }

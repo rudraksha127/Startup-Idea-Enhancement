@@ -10,7 +10,7 @@ async function startServer() {
     const db = await getDb();
     console.log(`[Database] Connected (${db.kind === "pg" ? "Postgres" : "PGlite local"})`);
 
-    console.log(`[Server] Config: PORT=${ENV.PORT}, X_ZOHO_CATALYST_LISTEN_PORT=${process.env.X_ZOHO_CATALYST_LISTEN_PORT}, NODE_ENV=${ENV.NODE_ENV}`);
+    console.log(`[Server] Config: PORT=${ENV.PORT}, NODE_ENV=${ENV.NODE_ENV}`);
     const server = app.listen(ENV.PORT, "0.0.0.0", () => {
       console.log(`[Server] AgencyOS REST API running on port ${ENV.PORT} [${ENV.NODE_ENV}] (bound to 0.0.0.0)`);
       console.log(`[Server] Health check available at: http://localhost:${ENV.PORT}/health`);

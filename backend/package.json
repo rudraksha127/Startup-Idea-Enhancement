@@ -1,7 +1,7 @@
 {
   "name": "@agencyos/api",
   "version": "1.0.0",
-  "description": "AgencyOS Enterprise Node.js & Express REST API Server (Zoho Cloud AppSail target)",
+  "description": "AgencyOS Enterprise Node.js & Express REST API Server (Render target)",
   "main": "app.js",
   "scripts": {
     "dev": "tsx watch src/server.ts",
