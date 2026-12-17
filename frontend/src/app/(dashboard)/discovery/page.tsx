@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { AlertTriangle, Loader2, Pause, Play, Plus, Radar, Trash2 } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Loader2, Pause, Play, Plus, Radar, Rocket, Target, Trash2 } from "lucide-react";
+import { INDUSTRIES } from "@/features/discovery/catalog";
 import { bodyError, formatDate, inputClass, labelClass, primaryButton, secondaryButton } from "@/features/business/model";
 import { EmptyState, useNotice } from "@/features/business/ui";
 import { useCurrentUser } from "@/lib/hooks/use-current-user";
@@ -42,6 +43,45 @@ const STATUS_TONE: Record<Run["status"], string> = {
   skipped: "bg-amber-50 text-amber-800 border-amber-200",
 };
 
+interface DailyTargetDto {
+  runDate: string;
+  targetClosingsPerDay: number;
+  assumptionsNote: string;
+  benchmarks: {
+    discoveredSmbsDaily: number;
+    contactableSmbsDaily: number;
+    outreachDaily: number;
+    activeDealsNeeded: number;
+  };
+  actualToday: {
+    discoveredToday: number;
+    contactableToday: number;
+    withEmailToday: number;
+    outreachQueuedToday: number;
+    outreachPendingApproval: number;
+    outreachApprovedToday: number;
+    outreachSentToday: number;
+    positiveRepliesToday: number;
+    activeClosingDeals: number;
+    wonToday: number;
+  };
+  pacingPct: number;
+  nextActions: string[];
+}
+
+interface CampaignRunDto {
+  citiesProcessed: string[];
+  rawDiscovered: number;
+  excludedChainsSkipped: number;
+  excludedChainSample: string[];
+  leadsSaved: number;
+  duplicatesSkipped: number;
+  websitesAudited: number;
+  contactsExtracted: number;
+  outreachQueued: number;
+  outreachSkippedOptOut: number;
+}
+
 const isManager = (role?: string) => ["owner", "founder", "admin"].includes((role ?? "").trim().toLowerCase());
 
 export default function DiscoveryPage() {
@@ -58,22 +98,88 @@ export default function DiscoveryPage() {
   const [source, setSource] = useState<SavedSearch["source"]>("osm");
   const [busy, setBusy] = useState<string | null>(null);
 
+  // Autonomous SMB Campaign & Daily 10-15 Closing Target state
+  const [targetClosings, setTargetClosings] = useState(15);
+  const [campaignCities, setCampaignCities] = useState("Indore, Bhopal");
+  const [campaignCategories, setCampaignCategories] = useState<string[]>(["food", "healthcare", "gyms", "beauty", "real-estate"]);
+  const [excludeChains, setExcludeChains] = useState(true);
+  const [excludedBrands, setExcludedBrands] = useState("Cashify, Tanishq, CaratLane, Pizza Hut, Domino's, KFC, Starbucks, Croma, Reliance");
+  const [targetStatus, setTargetStatus] = useState<DailyTargetDto | null>(null);
+  const [lastCampaign, setLastCampaign] = useState<CampaignRunDto | null>(null);
+
   const load = useCallback(async () => {
     try {
-      const [s, r] = await Promise.all([fetch("/api/discovery/searches", { cache: "no-store" }), fetch("/api/discovery/runs", { cache: "no-store" })]);
+      const [s, r, t] = await Promise.all([
+        fetch("/api/discovery/searches", { cache: "no-store" }),
+        fetch("/api/discovery/runs", { cache: "no-store" }),
+        fetch(`/api/discovery/daily-target?target=${targetClosings}`, { cache: "no-store" }),
+      ]);
       const sd = await s.json().catch(() => ({}));
       const rd = await r.json().catch(() => ({}));
+      const td = await t.json().catch(() => ({}));
       if (!s.ok) throw new Error(bodyError(sd, "Could not load saved searches"));
       if (!r.ok) throw new Error(bodyError(rd, "Could not load runs"));
       setSearches(sd.searches ?? []);
       setDaily(sd.dailySearches ?? 3);
       setPlacesConfigured(Boolean(sd.placesConfigured));
       setRuns(rd.runs ?? []);
+      if (t.ok && td.targetClosingsPerDay) setTargetStatus(td as DailyTargetDto);
       setError(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not load daily discovery");
     }
-  }, []);
+  }, [targetClosings]);
+
+  const toggleCampaignCategory = (slug: string) => {
+    setCampaignCategories((prev) => (prev.includes(slug) ? (prev.length > 1 ? prev.filter((x) => x !== slug) : prev) : [...prev, slug]));
+  };
+
+  const runAutonomousCampaign = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cities = campaignCities
+      .split(",")
+      .map((s) => s.trim())
+      .filter((s) => s.length >= 2);
+    if (cities.length === 0) {
+      flash("error", "Enter at least one city (e.g. Indore, Bhopal)");
+      return;
+    }
+    setBusy("campaign");
+    try {
+      const res = await fetch("/api/discovery/autonomous-campaign", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          cities,
+          categories: campaignCategories,
+          excludeChains,
+          excludedBrands: excludedBrands
+            .split(",")
+            .map((s) => s.trim())
+            .filter((s) => s.length >= 2),
+          limitPerCity: 80,
+          maxLeadsToSave: 60,
+          autoEnrichWebsites: true,
+          maxWebsitesToEnrich: 8,
+          autoQueueOutreach: true,
+          targetClosingsPerDay: targetClosings,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(bodyError(data, "Autonomous campaign failed"));
+      setLastCampaign(data as CampaignRunDto);
+      if (data.targetStatus) setTargetStatus(data.targetStatus as DailyTargetDto);
+      flash(
+        "ok",
+        `Saved ${data.leadsSaved ?? 0} SMB leads (skipped ${data.excludedChainsSkipped ?? 0} corporate chains), audited ${data.websitesAudited ?? 0} sites, queued ${data.outreachQueued ?? 0} cold outreach drafts.`
+      );
+      await load();
+    } catch (err) {
+      flash("error", err instanceof Error ? err.message : "Autonomous campaign failed");
+    } finally {
+      setBusy(null);
+    }
+  };
 
   useEffect(() => {
     load();
@@ -156,6 +262,157 @@ export default function DiscoveryPage() {
       )}
       {error && <p role="alert" className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-800 text-xs">{error}</p>}
       {busy === "run" && <p className="text-[11px] text-gray-500">Running. Each website found is checked, so this can take a few minutes.</p>}
+
+      {/* Autonomous SMB Marketing Agent & Daily 10-15 Closings Pacing */}
+      <section aria-label="Autonomous marketing autopilot" className="bg-white rounded-2xl border border-gray-200 p-5 space-y-4">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 className="text-base font-bold text-[#101413] flex items-center gap-2">
+              <Rocket size={16} className="text-[#0da66c]" /> Autonomous SMB Growth Agent &amp; Daily Closing Pacing
+            </h2>
+            <p className="text-xs text-gray-500 mt-1 max-w-3xl">
+              Discovers independent SMBs across multiple cities, skips corporate chains (Cashify, Tanishq, Domino&apos;s), extracts verified site
+              emails &amp; WhatsApp numbers, audits websites, and queues suppression-checked cold outreach drafts for Founder approval.
+            </p>
+          </div>
+          <div className="flex items-center gap-1.5 text-xs">
+            <span className="text-gray-500 font-semibold">Daily target:</span>
+            {[10, 12, 15].map((n) => (
+              <button
+                key={n}
+                type="button"
+                onClick={() => setTargetClosings(n)}
+                className={`px-2.5 py-1 rounded-lg font-bold border ${
+                  targetClosings === n ? "bg-[#151B1A] text-white border-[#151B1A]" : "bg-gray-50 text-gray-700 border-gray-200"
+                }`}
+              >
+                {n}/day
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {targetStatus && (
+          <div className="space-y-3">
+            <div className="grid gap-3 sm:grid-cols-4">
+              <div className="rounded-xl border border-gray-200 bg-gray-50 p-3">
+                <p className="text-[11px] font-semibold text-gray-500 flex items-center gap-1">
+                  <Target size={12} className="text-[#0da66c]" /> Closings Won Today
+                </p>
+                <p className="text-xl font-bold text-[#101413] mt-1">
+                  {targetStatus.actualToday.wonToday} <span className="text-xs font-normal text-gray-500">/ {targetStatus.targetClosingsPerDay}</span>
+                </p>
+              </div>
+              <div className="rounded-xl border border-gray-200 bg-gray-50 p-3">
+                <p className="text-[11px] font-semibold text-gray-500">Active Deals in Closing</p>
+                <p className="text-xl font-bold text-[#101413] mt-1">
+                  {targetStatus.actualToday.activeClosingDeals}{" "}
+                  <span className="text-xs font-normal text-gray-500">/ {targetStatus.benchmarks.activeDealsNeeded} needed</span>
+                </p>
+              </div>
+              <div className="rounded-xl border border-gray-200 bg-gray-50 p-3">
+                <p className="text-[11px] font-semibold text-gray-500">Contactable SMBs Today</p>
+                <p className="text-xl font-bold text-[#101413] mt-1">
+                  {targetStatus.actualToday.contactableToday}{" "}
+                  <span className="text-xs font-normal text-gray-500">/ {targetStatus.benchmarks.contactableSmbsDaily}</span>
+                </p>
+                <p className="text-[10px] text-gray-500">{targetStatus.actualToday.withEmailToday} with email</p>
+              </div>
+              <div className="rounded-xl border border-gray-200 bg-gray-50 p-3">
+                <p className="text-[11px] font-semibold text-gray-500">Cold Outreach Queue</p>
+                <p className="text-xl font-bold text-[#101413] mt-1">
+                  {targetStatus.actualToday.outreachQueuedToday}{" "}
+                  <span className="text-xs font-normal text-gray-500">/ {targetStatus.benchmarks.outreachDaily}</span>
+                </p>
+                <p className="text-[10px] text-gray-500">
+                  {targetStatus.actualToday.outreachPendingApproval} pending · {targetStatus.actualToday.outreachSentToday} sent
+                </p>
+              </div>
+            </div>
+            <p className="text-[11px] text-gray-500">{targetStatus.assumptionsNote}</p>
+            <div className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <ul className="space-y-1 text-emerald-950 list-disc pl-4">
+                {targetStatus.nextActions.map((a, i) => (
+                  <li key={i}>{a}</li>
+                ))}
+              </ul>
+              <Link href="/outreach" className={secondaryButton}>
+                Review &amp; Approve Cold Outreach ({targetStatus.actualToday.outreachPendingApproval})
+              </Link>
+            </div>
+          </div>
+        )}
+
+        {canManage && (
+          <form onSubmit={runAutonomousCampaign} className="space-y-3 pt-2 border-t border-gray-100">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label htmlFor="camp-cities" className={labelClass}>
+                  Target cities (comma-separated to maximize SMB pool)
+                </label>
+                <input
+                  id="camp-cities"
+                  className={inputClass}
+                  value={campaignCities}
+                  onChange={(e) => setCampaignCities(e.target.value)}
+                  placeholder="Indore, Bhopal, Jaipur, Pune"
+                />
+              </div>
+              <div>
+                <label htmlFor="camp-exclude" className={labelClass}>
+                  Exclude corporate/franchise brands (Cashify, chains, banks)
+                </label>
+                <div className="flex items-center gap-2">
+                  <input
+                    id="camp-exclude"
+                    className={inputClass}
+                    value={excludedBrands}
+                    disabled={!excludeChains}
+                    onChange={(e) => setExcludedBrands(e.target.value)}
+                  />
+                  <label className="text-[11px] font-semibold flex items-center gap-1 shrink-0">
+                    <input type="checkbox" checked={excludeChains} onChange={(e) => setExcludeChains(e.target.checked)} /> Active
+                  </label>
+                </div>
+              </div>
+            </div>
+
+            <div>
+              <span className={labelClass}>High-converting SMB verticals</span>
+              <div className="flex flex-wrap gap-1.5 mt-1">
+                {INDUSTRIES.map((ind) => {
+                  const active = campaignCategories.includes(ind.slug);
+                  return (
+                    <button
+                      key={ind.slug}
+                      type="button"
+                      onClick={() => toggleCampaignCategory(ind.slug)}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border ${
+                        active ? "bg-[#151B1A] text-white border-[#151B1A]" : "bg-gray-50 text-gray-700 border-gray-200"
+                      }`}
+                    >
+                      {ind.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3">
+              <button type="submit" className={primaryButton} disabled={busy !== null}>
+                {busy === "campaign" ? <Loader2 size={13} className="animate-spin" /> : <Rocket size={13} />}
+                {busy === "campaign" ? "Running Autonomous SMB Hunt..." : "Run Autonomous Hunt & Queue Cold Outreach"}
+              </button>
+              {lastCampaign && (
+                <span className="text-[11px] text-emerald-800 font-semibold flex items-center gap-1">
+                  <CheckCircle2 size={13} /> Last run: {lastCampaign.leadsSaved} SMBs saved, {lastCampaign.excludedChainsSkipped} chains filtered,{" "}
+                  {lastCampaign.websitesAudited} sites audited, {lastCampaign.outreachQueued} cold outreach drafts queued
+                </span>
+              )}
+            </div>
+          </form>
+        )}
+      </section>
 
       <section aria-label="Saved searches" className="bg-white rounded-2xl border border-gray-200 p-4 space-y-4">
         <div className="flex flex-wrap items-end gap-3 justify-between">

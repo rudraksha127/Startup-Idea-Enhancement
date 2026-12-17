@@ -15,6 +15,7 @@ outreachRouter.patch("/messages/:id", asyncHandler(OutreachController.editMessag
 outreachRouter.delete("/messages/:id", asyncHandler(OutreachController.deleteMessage));
 outreachRouter.post("/messages/:id/submit", asyncHandler(OutreachController.submit));
 outreachRouter.post("/messages/:id/approve", requireRole("admin"), asyncHandler(OutreachController.approve));
+outreachRouter.post("/bulk-approve", requireRole("admin"), asyncHandler(OutreachController.bulkApprove));
 outreachRouter.post("/messages/:id/reject", requireRole("admin"), asyncHandler(OutreachController.reject));
 outreachRouter.post("/messages/:id/draft", asyncHandler(OutreachController.backToDraft));
 outreachRouter.post("/messages/:id/mark-sent", asyncHandler(OutreachController.markSent));

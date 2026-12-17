@@ -13,6 +13,7 @@ const PAGES = [
   ["/leads", "Leads"],
   ["/discovery", "Daily discovery"],
   ["/map-explorer", null],
+  ["/lead-discovery", "Business Directory"],
   ["/audits", null],
   ["/outreach", null],
   ["/clients", "Clients"],
@@ -297,6 +298,99 @@ test.describe("AgencyOS end to end", () => {
     await page.getByRole("button", { name: "Download HTML" }).click();
     expect((await download).suggestedFilename()).toBe("crust-bakery-concept.html");
     await expect(page.getByRole("link", { name: "Draft message" })).toHaveAttribute("href", /\/outreach\?leadId=/);
+
+    expect(errors).toEqual([]);
+  });
+
+  test("GeoProspecting Map Explorer → Save to CRM → Category Directory → Funnel", async ({ page }) => {
+    const errors = watchErrors(page);
+    await registerViaUi(page, newAccount("geo"));
+
+    // Intercept only the external OSM/Places discovery lookup so the E2E test is deterministic offline/in CI;
+    // saving to CRM and reading the Category Directory hit the real Express API + database.
+    const uniqueOsmId = `node/${Date.now()}`;
+    await page.route("**/api/discovery/explore", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          success: true,
+          provider: "osm",
+          providerLabel: "OpenStreetMap (Overpass)",
+          attribution: "© OpenStreetMap contributors (ODbL)",
+          fallbackNotice: null,
+          places: [
+            {
+              id: uniqueOsmId,
+              source: "OpenStreetMap",
+              osmId: uniqueOsmId,
+              googlePlaceId: null,
+              name: "Indore Fit Republic",
+              categorySlug: "gyms",
+              categoryLabel: "Gyms & Fitness",
+              typeLabel: "fitness centre",
+              address: "Vijay Nagar, Indore",
+              city: "Indore",
+              location: { lat: 22.7533, lng: 75.8937 },
+              phone: "+91 98260 77777",
+              email: null,
+              website: null,
+              rating: null,
+              reviewCount: null,
+              googleMapsUrl: "https://www.openstreetmap.org/?mlat=22.7533&mlon=75.8937",
+              businessStatus: "OPERATIONAL",
+              alreadyLead: false,
+              leadId: null,
+              qualification: {
+                score: 82,
+                priority: "High Priority",
+                breakdown: {
+                  industryRelevance: 18,
+                  serviceFit: 16,
+                  digitalOpportunity: 18,
+                  infoCompleteness: 15,
+                  contactAccessibility: 5,
+                  evidenceConfidence: 10,
+                },
+                verifiedObservations: ['Listed on OpenStreetMap as "Indore Fit Republic"'],
+                missingInfo: ["No official website listed on source"],
+                aiHypotheses: ["Potential opportunity: no public website listed"],
+                requiresManualVerification: [],
+              },
+              serviceRecommendations: [
+                {
+                  id: null,
+                  name: "Gym management website",
+                  category: "Gyms & Fitness",
+                  basePrice: null,
+                  inCatalog: false,
+                  reason: "Suggested service angle",
+                },
+              ],
+              checkedAt: new Date().toISOString(),
+            },
+          ],
+          categories: [{ slug: "gyms", label: "Gyms & Fitness", count: 1, savedCount: 0, pinColor: "#10B981" }],
+          nextPageToken: null,
+          totalFound: 1,
+        }),
+      });
+    });
+
+    await page.goto("/map-explorer");
+    await settled(page);
+    await expect(page.getByTestId("live-slippy-map")).toBeVisible();
+    await page.getByRole("button", { name: /Build prospect list|Search businesses/i }).click();
+    await expect(page.getByText("Indore Fit Republic").first()).toBeVisible();
+
+    // Save to CRM via real /api/discovery/save-bulk
+    await page.getByRole("button", { name: "Save", exact: true }).first().click();
+    await toast(page, /saved to CRM/i);
+
+    // Appears in Category Directory (/lead-discovery/gyms) from real database
+    await page.goto("/lead-discovery/gyms");
+    await settled(page);
+    await expect(page.getByText("Indore Fit Republic").first()).toBeVisible();
 
     expect(errors).toEqual([]);
   });

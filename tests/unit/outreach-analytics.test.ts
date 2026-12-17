@@ -211,4 +211,24 @@ describe("analytics", () => {
     // An unknown range falls back to 30 days rather than erroring.
     expect((await request(app).get("/api/v1/analytics/overview?range=bogus").set("Authorization", OWNER)).body.data.range).toBe("30d");
   });
+
+  it("allows founder/admin bulk approval of Pending_Approval outreach in an isolated workspace", async () => {
+    const bulkOrg = `org_bulk_${stamp}`;
+    await OrganizationsRepository.create({ orgId: bulkOrg, name: "Bulk Org", slug: bulkOrg, plan: "free", credits: 1 });
+    const bulkOwner = token("Founder", bulkOrg);
+    const bulkOp = token("Operator", bulkOrg);
+    const bulkLead = await request(app)
+      .post("/api/v1/leads")
+      .set("Authorization", bulkOwner)
+      .send({ businessName: "Bulk Ready Clinic", email: "hello@bulkclinic.in" });
+    const msgId = (
+      await draft({ leadId: bulkLead.body.lead.leadId, channel: "Email", subject: "Hi", body: "Ready" }, bulkOp)
+    ).body.data.id;
+    await step(msgId, "submit", bulkOp);
+
+    expect((await request(app).post("/api/v1/outreach/bulk-approve").set("Authorization", bulkOp).send({})).status).toBe(403);
+    const ok = await request(app).post("/api/v1/outreach/bulk-approve").set("Authorization", bulkOwner).send({ limit: 50 });
+    expect(ok.status).toBe(200);
+    expect(ok.body.data.approved).toBe(1);
+  });
 });

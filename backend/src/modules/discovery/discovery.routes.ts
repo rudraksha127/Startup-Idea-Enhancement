@@ -17,3 +17,9 @@ discoveryRouter.put("/settings", requireRole("admin"), asyncHandler(DiscoveryCon
 discoveryRouter.get("/runs", asyncHandler(DiscoveryController.listRuns));
 // Each run makes billed Google calls, so it shares the run rate limit.
 discoveryRouter.post("/run", requireRole("admin"), agentRunRateLimit, asyncHandler(DiscoveryController.runNow));
+discoveryRouter.post("/explore", agentRunRateLimit, asyncHandler(DiscoveryController.explore));
+discoveryRouter.post("/enrich-preview", agentRunRateLimit, asyncHandler(DiscoveryController.enrichPreview));
+discoveryRouter.post("/autonomous-campaign", requireRole("admin"), agentRunRateLimit, asyncHandler(DiscoveryController.runAutonomousCampaign));
+discoveryRouter.get("/daily-target", asyncHandler(DiscoveryController.dailyTarget));
+discoveryRouter.post("/save-bulk", asyncHandler(DiscoveryController.saveBulk));
+discoveryRouter.get("/directory", asyncHandler(DiscoveryController.directory));

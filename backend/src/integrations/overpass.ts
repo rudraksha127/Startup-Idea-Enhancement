@@ -26,6 +26,9 @@ export interface OsmPlace {
   website?: string;
   phone?: string;
   email?: string;
+  openingHours?: string;
+  /** Coordinates from Overpass node lat/lon or `out center` for ways/relations. */
+  location?: { lat: number; lng: number };
 }
 
 /** Overridable in tests. */
@@ -49,27 +52,34 @@ const CATEGORY_TAGS: ReadonlyArray<{ words: readonly string[]; tags: readonly Ta
   { words: ["bakery", "cake"], tags: [["shop", "bakery"], ["shop", "pastry"]] },
   { words: ["sweet", "mithai"], tags: [["shop", "confectionery"], ["shop", "pastry"]] },
   { words: ["hotel", "lodge", "guest house", "homestay"], tags: [["tourism", "hotel"], ["tourism", "guest_house"], ["tourism", "motel"]] },
-  { words: ["gym", "fitness"], tags: [["leisure", "fitness_centre"]] },
+  { words: ["gym", "fitness", "crossfit", "personal training"], tags: [["leisure", "fitness_centre"]] },
+  { words: ["sports academy"], tags: [["leisure", "sports_centre"]] },
   { words: ["yoga"], tags: [["leisure", "fitness_centre"], ["sport", "yoga"]] },
-  { words: ["salon", "parlour", "parlor", "beauty", "hairdresser", "barber"], tags: [["shop", "hairdresser"], ["shop", "beauty"]] },
+  { words: ["diagnostic", "laboratory", "pathology", "lab"], tags: [["healthcare", "laboratory"], ["amenity", "clinic"]] },
+  { words: ["eye clinic", "ophthalmologist", "eye hospital"], tags: [["healthcare", "optometrist"], ["amenity", "clinic"]] },
+  { words: ["skin clinic", "dermatologist", "wellness"], tags: [["healthcare", "centre"], ["amenity", "clinic"]] },
+  { words: ["cloud kitchen"], tags: [["amenity", "fast_food"], ["amenity", "restaurant"]] },
+  { words: ["resort"], tags: [["tourism", "resort"], ["tourism", "hotel"]] },
+  { words: ["salon", "parlour", "parlor", "beauty", "hairdresser", "barber", "nail studio", "hair studio", "makeup"], tags: [["shop", "hairdresser"], ["shop", "beauty"]] },
   { words: ["spa", "massage"], tags: [["leisure", "spa"], ["shop", "massage"]] },
   { words: ["school"], tags: [["amenity", "school"]] },
-  { words: ["coaching", "tuition", "institute", "academy", "classes"], tags: [["amenity", "college"], ["amenity", "training"], ["office", "educational_institution"]] },
+  { words: ["coaching", "tuition", "institute", "academy", "classes", "training", "skill development", "college"], tags: [["amenity", "college"], ["amenity", "training"], ["office", "educational_institution"]] },
   { words: ["driving school"], tags: [["amenity", "driving_school"]] },
   { words: ["kindergarten", "preschool", "play school", "playschool"], tags: [["amenity", "kindergarten"]] },
-  { words: ["real estate", "property", "estate agent", "builder"], tags: [["office", "estate_agent"]] },
+  { words: ["real estate", "property", "estate agent", "builder", "developer", "rental"], tags: [["office", "estate_agent"], ["office", "property_management"]] },
   { words: ["lawyer", "advocate", "legal"], tags: [["office", "lawyer"]] },
   { words: ["accountant", "chartered accountant", "ca firm", "tax consultant"], tags: [["office", "accountant"], ["office", "tax_advisor"]] },
   { words: ["insurance"], tags: [["office", "insurance"]] },
   { words: ["architect"], tags: [["office", "architect"]] },
   { words: ["travel", "tour"], tags: [["shop", "travel_agency"], ["office", "travel_agent"]] },
-  { words: ["jewellery", "jewelry", "jeweller", "jeweler"], tags: [["shop", "jewelry"]] },
+  { words: ["jewellery", "jewelry", "jeweller", "jeweler", "gold", "diamond", "watch", "luxury"], tags: [["shop", "jewelry"], ["shop", "watches"]] },
   { words: ["clothes", "clothing", "boutique", "garment", "fashion"], tags: [["shop", "clothes"], ["shop", "boutique"]] },
   { words: ["shoe", "footwear"], tags: [["shop", "shoes"]] },
-  { words: ["furniture"], tags: [["shop", "furniture"]] },
-  { words: ["electronics"], tags: [["shop", "electronics"]] },
+  { words: ["furniture", "home decor", "interior"], tags: [["shop", "furniture"], ["shop", "interior_decoration"]] },
+  { words: ["electronics", "appliance"], tags: [["shop", "electronics"], ["shop", "appliance"]] },
   { words: ["mobile", "phone shop"], tags: [["shop", "mobile_phone"]] },
   { words: ["computer", "laptop"], tags: [["shop", "computer"]] },
+  { words: ["manufacturer", "industrial", "engineering", "wholesaler", "distributor", "logistics"], tags: [["office", "company"], ["industrial", "factory"], ["office", "logistics"]] },
   { words: ["car dealer", "car showroom", "showroom"], tags: [["shop", "car"], ["shop", "motorcycle"]] },
   { words: ["car repair", "garage", "mechanic", "service center", "service centre"], tags: [["shop", "car_repair"], ["shop", "motorcycle_repair"]] },
   { words: ["optician", "optical", "eyewear"], tags: [["shop", "optician"]] },
@@ -135,6 +145,9 @@ export function buildOverpassQuery(query: string, city: string): string {
 interface OverpassElement {
   type: string;
   id: number;
+  lat?: number;
+  lon?: number;
+  center?: { lat: number; lon: number };
   tags?: Record<string, string>;
 }
 
@@ -183,6 +196,8 @@ export function parseOverpass(elements: OverpassElement[], query: string): { are
     seen.add(osmId);
     const street = [tags["addr:housenumber"], tags["addr:street"]].filter(Boolean).join(" ");
     const address = [street, tags["addr:suburb"], tags["addr:city"], tags["addr:postcode"]].filter(Boolean).join(", ");
+    const lat = typeof e.lat === "number" ? e.lat : typeof e.center?.lat === "number" ? e.center.lat : undefined;
+    const lng = typeof e.lon === "number" ? e.lon : typeof e.center?.lon === "number" ? e.center.lon : undefined;
     places.push({
       osmId,
       name: name.slice(0, 200),
@@ -192,6 +207,8 @@ export function parseOverpass(elements: OverpassElement[], query: string): { are
       website: websiteOf(tags),
       phone: firstValue(tags.phone ?? tags["contact:phone"] ?? tags["contact:mobile"] ?? tags.mobile)?.slice(0, 40),
       email: emailOf(tags),
+      openingHours: tags.opening_hours?.trim().slice(0, 120) || undefined,
+      ...(lat !== undefined && lng !== undefined ? { location: { lat, lng } } : {}),
     });
   }
   places.sort((a, b) => a.osmId.localeCompare(b.osmId, "en", { numeric: true }));
@@ -208,9 +225,9 @@ export function overpassEndpoints(): string[] {
 }
 
 /** One Overpass request against one server. Throws HttpError; code OSM_BUSY means "try later". */
-async function queryServer(url: string, data: string, query: string) {
+async function queryServer(url: string, data: string, query: string, timeoutMs = 55_000) {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 55_000);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const res = await overpassDeps.fetch(url, {
       method: "POST",
@@ -247,12 +264,17 @@ async function queryServer(url: string, data: string, query: string) {
  * Runs a saved search. A busy server is followed by the next one; when all are busy the error has
  * code OSM_BUSY (the run is retried later). Any other failure is final for the day.
  */
-export async function searchOsm(query: string, city: string): Promise<{ areaFound: boolean; places: OsmPlace[] }> {
+export async function searchOsm(
+  query: string,
+  city: string,
+  options?: { timeoutMs?: number }
+): Promise<{ areaFound: boolean; places: OsmPlace[] }> {
   const data = buildOverpassQuery(query, city);
+  const timeoutMs = options?.timeoutMs ?? 55_000;
   let last: HttpError | null = null;
   for (const url of overpassEndpoints()) {
     try {
-      return await queryServer(url, data, query);
+      return await queryServer(url, data, query, timeoutMs);
     } catch (err) {
       if (!(err instanceof HttpError) || err.code !== OSM_BUSY) throw err;
       last = err;

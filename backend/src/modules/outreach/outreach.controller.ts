@@ -45,6 +45,12 @@ export class OutreachController {
   static backToDraft = step("Draft");
   static markSent = step("Sent");
 
+  static bulkApprove = async (req: Request, res: Response) => {
+    const orgId = await resolveOrgId(req);
+    const limit = typeof req.body?.limit === "number" ? req.body.limit : 100;
+    return res.status(200).json({ success: true, data: await OutreachService.bulkApprovePending(orgId, actor(req), limit) });
+  };
+
   static logReply = async (req: Request, res: Response) => {
     const orgId = await resolveOrgId(req);
     return res.status(200).json({ success: true, data: await OutreachService.logReply(extractId(req.params.id), orgId, req.body, actor(req)) });

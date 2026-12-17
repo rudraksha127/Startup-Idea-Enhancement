@@ -434,4 +434,33 @@ export class OutreachService {
     if (rowCount === 0) throw new HttpError(404, "Not on the list", "NOT_FOUND");
     await AuditLogsRepository.log({ auditId: "", organizationId: orgId, userId: actor.userId, action: "suppression.removed", resource: `suppression:${id}` }, db);
   }
+
+  /**
+   * Founder/Admin batch approval for Pending_Approval messages.
+   * Re-checks suppression list for every single recipient before approving.
+   */
+  static async bulkApprovePending(orgId: string, actor: Actor, maxCount = 100) {
+    if (!isApprover(actor.role)) {
+      throw new HttpError(403, "Only an owner or admin can approve outreach", "FORBIDDEN");
+    }
+    const db = await getDb();
+    const cap = Math.min(Math.max(Math.floor(maxCount), 1), 200);
+    const { rows } = await db.query<{ message_id: string }>(
+      "select message_id from public.outreach_messages where organization_id = $1 and status = 'Pending_Approval' order by created_at asc limit $2",
+      [orgId, cap]
+    );
+    let approved = 0;
+    let skippedSuppressed = 0;
+    let errors = 0;
+    for (const r of rows) {
+      try {
+        await this.transition(r.message_id, orgId, "Approved", actor);
+        approved++;
+      } catch (err) {
+        if (err instanceof HttpError && err.code === "SUPPRESSED") skippedSuppressed++;
+        else errors++;
+      }
+    }
+    return { approved, skippedSuppressed, errors, scanned: rows.length };
+  }
 }

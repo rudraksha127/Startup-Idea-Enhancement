@@ -8,6 +8,7 @@ import {
   Ban,
   Check,
   Copy,
+  Download,
   ExternalLink,
   Loader2,
   Mail,
@@ -21,6 +22,7 @@ import {
   X,
 } from "lucide-react";
 import { bodyError, formatDate, inputClass, labelClass, primaryButton, secondaryButton } from "@/features/business/model";
+import { downloadCsv } from "@/features/business/csv";
 import { EmptyState, Modal, useNotice } from "@/features/business/ui";
 import { useCurrentUser } from "@/lib/hooks/use-current-user";
 
@@ -330,6 +332,32 @@ function OutreachWorkspace() {
     }
   };
 
+  const bulkApprovePending = async () => {
+    setBusy(true);
+    try {
+      const res = await post("/api/outreach/bulk-approve", { limit: 100 });
+      const d = res.data ?? {};
+      flash("ok", `Approved ${d.approved ?? 0} messages (${d.skippedSuppressed ?? 0} opt-out skipped)`);
+      setTab("Approved");
+      await load();
+    } catch (err) {
+      flash("error", err instanceof Error ? err.message : "Bulk approve failed");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const exportApprovedBatch = () => {
+    const eligible = messages.filter((m) => !m.suppressed);
+    if (eligible.length === 0) return;
+    downloadCsv(
+      "agencyos-approved-cold-outreach.csv",
+      ["Business", "Channel", "Recipient", "Subject", "Body", "Send Link"],
+      eligible.map((m) => [m.businessName ?? "", m.channel, m.recipient ?? "", m.subject, m.body, sendLink(m) ?? ""])
+    );
+    flash("ok", `Exported ${eligible.length} approved outreach messages`);
+  };
+
   const addOptOut = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
@@ -380,7 +408,7 @@ function OutreachWorkspace() {
         </p>
       )}
 
-      <nav aria-label="Message status" className="flex flex-wrap gap-1.5">
+      <nav aria-label="Message status" className="flex flex-wrap items-center gap-1.5">
         {TABS.map((t) => (
           <button
             key={t.status}
@@ -396,6 +424,16 @@ function OutreachWorkspace() {
             {t.label} ({counts[t.status] ?? 0})
           </button>
         ))}
+        {tab === "Pending_Approval" && admin && messages.length > 0 && (
+          <button type="button" onClick={bulkApprovePending} disabled={busy} className={`${primaryButton} ml-auto h-8`}>
+            <Check size={13} /> Sign off all eligible
+          </button>
+        )}
+        {tab === "Approved" && messages.length > 0 && (
+          <button type="button" onClick={exportApprovedBatch} className={`${secondaryButton} ml-auto h-8`}>
+            <Download size={13} /> Export approved CSV
+          </button>
+        )}
       </nav>
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">

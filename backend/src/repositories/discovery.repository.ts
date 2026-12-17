@@ -101,13 +101,19 @@ export class DiscoveryRepository {
 
   /** Which of these OpenStreetMap elements are already leads in the organization. */
   static async knownOsmIds(orgId: string, osmIds: string[], q?: SqlExecutor): Promise<Set<string>> {
-    if (osmIds.length === 0) return new Set();
+    const map = await this.knownOsmLeadMap(orgId, osmIds, q);
+    return new Set(map.keys());
+  }
+
+  /** Map of OpenStreetMap element id -> leadId for existing org leads. */
+  static async knownOsmLeadMap(orgId: string, osmIds: string[], q?: SqlExecutor): Promise<Map<string, string>> {
+    if (osmIds.length === 0) return new Map();
     const db = q ?? (await getDb());
-    const { rows } = await db.query<{ osm_id: string }>(
-      "select osm_id from public.leads where organization_id = $1 and osm_id = any($2::text[])",
+    const { rows } = await db.query<{ osm_id: string; lead_id: string }>(
+      "select osm_id, lead_id from public.leads where organization_id = $1 and osm_id = any($2::text[])",
       [orgId, osmIds]
     );
-    return new Set(rows.map((r) => r.osm_id));
+    return new Map(rows.map((r) => [r.osm_id, r.lead_id]));
   }
 
   /**

@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export type LLMProviderMode = "live_gemini" | "live_openai" | "deterministic";
+export type LLMProviderMode = "live_gemini" | "live_openai" | "live_openrouter" | "live_nvidia" | "deterministic";
 
 export interface LLMGenerationRequest<T> {
   systemPrompt: string;
@@ -36,17 +36,20 @@ export function estimateTokenCount(text: string): number {
 }
 
 function stripJsonFence(raw: string): string {
-  return raw
+  const cleaned = raw
     .replace(/^```(?:json)?\s*/i, "")
     .replace(/\s*```$/i, "")
     .trim();
+  if (cleaned.startsWith("{") || cleaned.startsWith("[")) return cleaned;
+  const obj = cleaned.match(/\{[\s\S]*\}/);
+  return obj ? obj[0] : cleaned;
 }
 
 function isConfiguredKey(key?: string): key is string {
   return Boolean(key && key.trim().length > 10 && !key.includes("placeholder") && !key.includes("your_"));
 }
 
-async function callGeminiJson(systemPrompt: string, userPrompt: string, model = "gemini-2.0-flash") {
+async function callGeminiJson(systemPrompt: string, userPrompt: string, model = "gemini-flash-latest") {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!isConfiguredKey(apiKey)) return null;
 
@@ -77,7 +80,6 @@ async function callGeminiJson(systemPrompt: string, userPrompt: string, model = 
     const promptTokens = Number(usage.promptTokenCount ?? estimateTokenCount(systemPrompt + userPrompt));
     const completionTokens = Number(usage.candidatesTokenCount ?? estimateTokenCount(rawText));
     const totalTokens = Number(usage.totalTokenCount ?? promptTokens + completionTokens);
-    // Gemini 2.0 Flash pricing approximation (~$0.10/1M input, $0.40/1M output)
     const costEstimatedUsd = Number(
       ((promptTokens / 1_000_000) * 0.1 + (completionTokens / 1_000_000) * 0.4).toFixed(6)
     );
@@ -98,24 +100,36 @@ async function callGeminiJson(systemPrompt: string, userPrompt: string, model = 
   }
 }
 
-async function callOpenAIJson(systemPrompt: string, userPrompt: string, model = "gpt-4o-mini") {
-  const apiKey = process.env.OPENAI_API_KEY;
-  if (!isConfiguredKey(apiKey)) return null;
+interface ChatConfig {
+  mode: "live_openai" | "live_openrouter" | "live_nvidia";
+  provider: string;
+  model: string;
+  endpoint: string;
+  apiKey?: string;
+  supportsJsonFormat?: boolean;
+  maxTokens: number;
+  inRate: number;
+  outRate: number;
+}
+
+async function callOpenAiCompatibleJson(cfg: ChatConfig, systemPrompt: string, userPrompt: string) {
+  if (!isConfiguredKey(cfg.apiKey)) return null;
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 12000);
   try {
-    const res = await fetch("https://api.openai.com/v1/chat/completions", {
+    const res = await fetch(cfg.endpoint, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        Authorization: `Bearer ${apiKey}`,
+        Authorization: `Bearer ${cfg.apiKey}`,
       },
       signal: controller.signal,
       body: JSON.stringify({
-        model,
+        model: cfg.model,
         temperature: 0.2,
-        response_format: { type: "json_object" },
+        max_tokens: cfg.maxTokens,
+        ...(cfg.supportsJsonFormat ? { response_format: { type: "json_object" } } : {}),
         messages: [
           { role: "system", content: systemPrompt },
           { role: "user", content: userPrompt },
@@ -132,15 +146,15 @@ async function callOpenAIJson(systemPrompt: string, userPrompt: string, model = 
     const promptTokens = Number(usage.prompt_tokens ?? estimateTokenCount(systemPrompt + userPrompt));
     const completionTokens = Number(usage.completion_tokens ?? estimateTokenCount(rawText));
     const totalTokens = Number(usage.total_tokens ?? promptTokens + completionTokens);
-    // gpt-4o-mini pricing (~$0.15/1M input, $0.60/1M output)
     const costEstimatedUsd = Number(
-      ((promptTokens / 1_000_000) * 0.15 + (completionTokens / 1_000_000) * 0.6).toFixed(6)
+      ((promptTokens / 1_000_000) * cfg.inRate + (completionTokens / 1_000_000) * cfg.outRate).toFixed(6)
     );
 
     return {
       rawText: stripJsonFence(rawText),
-      provider: "OpenAI",
-      model,
+      mode: cfg.mode,
+      provider: cfg.provider,
+      model: cfg.model,
       promptTokens,
       completionTokens,
       tokensUsed: totalTokens,
@@ -154,7 +168,7 @@ async function callOpenAIJson(systemPrompt: string, userPrompt: string, model = 
 }
 
 /**
- * Generates Zod-validated structured JSON via Gemini/OpenAI when configured,
+ * Generates Zod-validated structured JSON via Gemini/OpenAI/OpenRouter/NVIDIA when configured,
  * or falls back transparently to deterministic execution with $0 actual spend.
  */
 export async function generateStructuredWithGateway<T>(
@@ -162,7 +176,7 @@ export async function generateStructuredWithGateway<T>(
 ): Promise<LLMGenerationResponse<T>> {
   const startTime = Date.now();
   const geminiModel =
-    request.preferredModel?.includes("gemini") ? request.preferredModel : "gemini-2.0-flash";
+    request.preferredModel?.includes("gemini") ? request.preferredModel : "gemini-flash-latest";
   const openaiModel =
     request.preferredModel?.includes("gpt") ? request.preferredModel : "gpt-4o-mini";
 
@@ -186,23 +200,58 @@ export async function generateStructuredWithGateway<T>(
     }
   }
 
-  const openaiResult = await callOpenAIJson(request.systemPrompt, request.userPrompt, openaiModel);
-  if (openaiResult) {
+  const chatProviders: ChatConfig[] = [
+    {
+      mode: "live_openai",
+      provider: "OpenAI",
+      model: openaiModel,
+      endpoint: "https://api.openai.com/v1/chat/completions",
+      apiKey: process.env.OPENAI_API_KEY,
+      supportsJsonFormat: true,
+      maxTokens: 700,
+      inRate: 0.15,
+      outRate: 0.6,
+    },
+    {
+      mode: "live_openrouter",
+      provider: "OpenRouter (Free Tier)",
+      model: "nvidia/nemotron-3.5-lightning:free",
+      endpoint: "https://openrouter.ai/api/v1/chat/completions",
+      apiKey: process.env.OPENROUTER_API_KEY,
+      maxTokens: 1000,
+      inRate: 0,
+      outRate: 0,
+    },
+    {
+      mode: "live_nvidia",
+      provider: "NVIDIA NIM",
+      model: "mistralai/mistral-large-4-1t-a52b",
+      endpoint: "https://integrate.api.nvidia.com/v1/chat/completions",
+      apiKey: process.env.NVIDIA_NIM_API_KEY,
+      maxTokens: 700,
+      inRate: 0,
+      outRate: 0,
+    },
+  ];
+
+  for (const cfg of chatProviders) {
+    const res = await callOpenAiCompatibleJson(cfg, request.systemPrompt, request.userPrompt);
+    if (!res) continue;
     try {
-      const parsed = request.schema.parse(JSON.parse(openaiResult.rawText));
+      const parsed = request.schema.parse(JSON.parse(res.rawText));
       return {
         output: parsed,
-        mode: "live_openai",
-        provider: openaiResult.provider,
-        model: openaiResult.model,
-        promptTokens: openaiResult.promptTokens,
-        completionTokens: openaiResult.completionTokens,
-        tokensUsed: openaiResult.tokensUsed,
-        costEstimatedUsd: openaiResult.costEstimatedUsd,
+        mode: res.mode,
+        provider: res.provider,
+        model: res.model,
+        promptTokens: res.promptTokens,
+        completionTokens: res.completionTokens,
+        tokensUsed: res.tokensUsed,
+        costEstimatedUsd: res.costEstimatedUsd,
         durationMs: Date.now() - startTime,
       };
     } catch {
-      // Schema validation failed; fall through to deterministic fallback
+      // Schema validation failed; try next provider
     }
   }
 

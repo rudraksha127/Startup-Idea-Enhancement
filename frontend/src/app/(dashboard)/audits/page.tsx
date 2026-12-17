@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { AlertTriangle, CheckCircle2, Gauge, Loader2, Play, Search, XCircle } from "lucide-react";
 import { bodyError, formatDate, inputClass, labelClass, primaryButton } from "@/features/business/model";
 import { EmptyState, useNotice } from "@/features/business/ui";
@@ -48,12 +49,13 @@ function Score({ label, value }: { label: string; value: number }) {
   );
 }
 
-export default function AuditsPage() {
+function AuditsInner() {
+  const searchParams = useSearchParams();
   const { flash, view: notice } = useNotice();
   const [audits, setAudits] = useState<Audit[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
-  const [leadQuery, setLeadQuery] = useState("");
+  const [leadQuery, setLeadQuery] = useState(searchParams.get("search") || searchParams.get("url") || "");
   const [leadOptions, setLeadOptions] = useState<LeadOption[]>([]);
   const [running, setRunning] = useState<string | null>(null);
 
@@ -210,5 +212,13 @@ export default function AuditsPage() {
       )}
       {notice}
     </div>
+  );
+}
+
+export default function AuditsPage() {
+  return (
+    <Suspense fallback={<div className="p-8 text-xs text-gray-500">Loading website audits...</div>}>
+      <AuditsInner />
+    </Suspense>
   );
 }
